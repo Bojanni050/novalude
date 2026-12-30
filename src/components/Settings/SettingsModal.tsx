@@ -3517,9 +3517,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       rel="noopener noreferrer"
                       style={{ color: 'var(--accent-primary)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '3px' }}
                     >
-                      <span>pazvanti/Chronicle</span>
+                      <span>Bojanni050/novalude</span>
                       <ExternalLink size={11} />
                     </a>
+                  </div>
+
+                  <div style={{ width: '100%', marginTop: '0.6rem', fontSize: '0.7rem', color: 'var(--text-muted)', lineHeight: 1.6, textAlign: 'center' }}>
+                    Novalude is a modified version (December 2026) of{' '}
+                    <a href="https://github.com/pazvanti/Chronicle" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none' }}>Chronicle</a> © Petre Popescu (pazvanti), licensed under{' '}
+                    <a href={`${GITHUB_REPO_URL}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none' }}>GNU AGPLv3</a>.
+                    This program is distributed WITHOUT ANY WARRANTY.
                   </div>
                 </div>
               </div>

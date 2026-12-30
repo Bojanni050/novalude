@@ -273,6 +273,8 @@ Novalude is proudly free, open-source software licensed under the **GNU Affero G
 
 You are free to use, modify, and redistribute this software in accordance with the terms of the GNU AGPLv3. See the [LICENSE](LICENSE) file for the full license text.
 
+**Novalude is a modified version of [Chronicle](https://github.com/pazvanti/Chronicle) © Petre Popescu (pazvanti), rebranded and modified in December 2026.** It remains distributed under the same GNU AGPLv3 license, WITHOUT ANY WARRANTY; see the [LICENSE](LICENSE) file for the full terms.
+
 *Note: You retain 100% intellectual property ownership and commercial rights over every book, manuscript, and story you produce using Novalude.*
 
 ---
