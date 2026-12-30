@@ -1,11 +1,11 @@
 import { isTauri } from '../cloud/webdavClient';
 
 export const CURRENT_VERSION = '1.9.0';
-export const GUMROAD_DOWNLOAD_URL = 'https://pazvanti.gumroad.com/l/Chronicle';
 export const GUMROAD_DONATE_URL = 'https://pazvanti.gumroad.com/l/Chronicle';
 export const ALTERNATIVETO_URL = 'https://alternativeto.net/software/chronicle--a-better-way-to-write/about/';
 export const PRODUCTHUNT_URL = 'https://www.producthunt.com/products/chronicle-the-all-in-one-novel-studio?launch=chronicle-the-all-in-one-novel-studio';
 export const GITHUB_REPO_URL = 'https://github.com/Bojanni050/novalude';
+export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
 export const GITHUB_API_REPO_URL = 'https://api.github.com/repos/Bojanni050/novalude';
 export const GITHUB_API_LATEST_RELEASE_URL = 'https://api.github.com/repos/Bojanni050/novalude/releases/latest';
 
@@ -32,7 +32,7 @@ export interface UpdateCheckResult {
   releaseName: string;
   releaseNotes: string;
   publishedAt: string;
-  gumroadUrl: string;
+  downloadUrl: string;
   assets: ReleaseAsset[];
   checkedAt: string;
   error?: string;
@@ -107,7 +107,7 @@ async function fetchReleaseData(url: string): Promise<any> {
   return await res.json();
 }
 
-const CACHE_KEY = 'chronicle_update_check_cache';
+const CACHE_KEY = 'novalude_update_check_cache';
 const CACHE_EXPIRY_MS = 1000 * 60 * 60 * 2; // 2 hours
 
 /**
@@ -155,7 +155,7 @@ export async function checkForUpdates(forceRefresh = false): Promise<UpdateCheck
       releaseName: data.name || remoteTag,
       releaseNotes: data.body || '',
       publishedAt: data.published_at || '',
-      gumroadUrl: GUMROAD_DOWNLOAD_URL,
+      downloadUrl: GITHUB_RELEASES_URL,
       assets: Array.isArray(data.assets)
         ? data.assets.map((a: any) => ({
           name: a.name,
@@ -184,7 +184,7 @@ export async function checkForUpdates(forceRefresh = false): Promise<UpdateCheck
       releaseName: 'Current Version',
       releaseNotes: '',
       publishedAt: '',
-      gumroadUrl: GUMROAD_DOWNLOAD_URL,
+      downloadUrl: GITHUB_RELEASES_URL,
       assets: [],
       checkedAt: now,
       error: errorMsg,

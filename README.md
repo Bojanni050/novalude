@@ -21,7 +21,7 @@
 
   [**Launch Online Studio**](https://pazvanti.github.io/Chronicle/app/) •
   [**Website & Tour**](https://pazvanti.github.io/Chronicle/) •
-  [**Get Desktop App on Gumroad**](https://pazvanti.gumroad.com/l/Chronicle)
+  [**Get Desktop App on GitHub**](https://github.com/Bojanni050/novalude/releases/latest)
 
 </div>
 
@@ -127,10 +127,10 @@ Novalude is available as both a native standalone desktop app (Windows & macOS) 
 | Platform | Format | Description | Download / Launch |
 | :--- | :--- | :--- | :--- |
 | **In-Browser** | Web Studio | Runs client-side in Chrome, Edge, Safari, Firefox | [**Launch Online**](https://pazvanti.github.io/Chronicle/app/) |
-| **Desktop App** | Windows (`.exe`) & macOS (`.dmg`) | Standalone desktop app — **Pay What You Want ($0+)** | [**Get on Gumroad**](https://pazvanti.gumroad.com/l/Chronicle) |
+| **Desktop App** | Windows, macOS & Linux | Standalone desktop app — **free & open-source (AGPLv3)** | [**Get from GitHub Releases**](https://github.com/Bojanni050/novalude/releases/latest) |
 
 > [!TIP]
-> The desktop application does not need an installer or administrative rights. Get it on [Gumroad](https://pazvanti.gumroad.com/l/Chronicle) for free or with an optional donation to support open-source software! Open it, and start writing immediately.
+> The desktop application is free and open-source. Grab a build from [GitHub Releases](https://github.com/Bojanni050/novalude/releases/latest) or build it yourself from source. Open it, and start writing immediately.
 
 ---
 

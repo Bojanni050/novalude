@@ -62,7 +62,7 @@ import { ChronicleLogo } from '../Common/ChronicleLogo';
 import { markdownToHtml } from '../../services/epub/markdownImporter';
 import {
   CURRENT_VERSION,
-  GUMROAD_DOWNLOAD_URL,
+  GITHUB_RELEASES_URL,
   GUMROAD_DONATE_URL,
   ALTERNATIVETO_URL,
   PRODUCTHUNT_URL,
@@ -2809,7 +2809,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                           <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
                             <a
-                              href={updateResult.gumroadUrl}
+                              href={updateResult.downloadUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="btn btn-primary"
@@ -2824,7 +2824,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               }}
                             >
                               <DownloadCloud size={15} />
-                              <span>Download on Gumroad</span>
+                              <span>Download from GitHub</span>
                               <ExternalLink size={12} />
                             </a>
                           </div>
@@ -2904,13 +2904,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
 
                         <a
-                          href={GUMROAD_DOWNLOAD_URL}
+                          href={GITHUB_RELEASES_URL}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="btn btn-ghost btn-sm"
                           style={{ fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                         >
-                          <span>Gumroad Store</span>
+                          <span>GitHub Releases</span>
                           <ExternalLink size={12} />
                         </a>
                       </div>
