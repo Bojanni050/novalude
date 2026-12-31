@@ -22,8 +22,14 @@ describe('updateChecker version logic', () => {
   });
 
   it('compares against the bundled CURRENT_VERSION by default', () => {
-    expect(CURRENT_VERSION).toBe('1.10.0');
-    expect(isNewerVersion('v1.10.0')).toBe(false);
-    expect(isNewerVersion('v1.10.1')).toBe(true);
+    // Derived from CURRENT_VERSION itself so version bumps do not break this test.
+    const current = parseSemver(CURRENT_VERSION);
+    expect(current).not.toBeNull();
+    const { major, minor, patch } = current!;
+    expect(isNewerVersion(`v${CURRENT_VERSION}`)).toBe(false);
+    expect(isNewerVersion(`v${major}.${minor}.${patch + 1}`)).toBe(true);
+    const previous =
+      patch > 0 ? `v${major}.${minor}.${patch - 1}` : `v${major}.${minor - 1}.9`;
+    expect(isNewerVersion(previous)).toBe(false);
   });
 });
