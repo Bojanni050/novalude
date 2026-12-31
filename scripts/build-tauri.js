@@ -211,14 +211,14 @@ export function copyDistributablesToDocs({ targetDir, bundleDir, targetMode }) {
 
   // 1. Windows: Direct Portable Executable Chronicle.exe (NO installer)
   if (isWindows) {
-    const standaloneExe = path.join(targetDir, 'Chronicle.exe');
+    const standaloneExe = path.join(targetDir, 'Novalude.exe');
     if (fs.existsSync(standaloneExe)) {
-      const destPath = path.join(downloadsDir, 'Chronicle.exe');
+      const destPath = path.join(downloadsDir, 'Novalude.exe');
       fs.copyFileSync(standaloneExe, destPath);
 
       const stats = fs.statSync(destPath);
       copiedDistributables.push({
-        name: 'Chronicle.exe',
+        name: 'Novalude.exe',
         platform: 'windows',
         type: 'standalone-executable',
         destPath,

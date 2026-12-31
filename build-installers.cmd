@@ -74,8 +74,8 @@ if "%NSIS_COUNT%"=="0" (
   exit /b 1
 )
 
-if exist "src-tauri\target\release\Chronicle.exe" (
-  echo [PORTABLE] %CD%\src-tauri\target\release\Chronicle.exe
+if exist "src-tauri\target\release\Novalude.exe" (
+  echo [PORTABLE] %CD%\src-tauri\target\release\Novalude.exe
 )
 echo.
 echo Klaar: MSI_COUNT=%MSI_COUNT%, NSIS_COUNT=%NSIS_COUNT%.
