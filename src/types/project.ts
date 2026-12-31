@@ -271,19 +271,38 @@ export interface MusicalScene {
   actId: string | null;
 }
 
+export type LyricSectionType = 'verse' | 'chorus' | 'bridge';
+
+export interface LyricSection {
+  id: string;
+  type: LyricSectionType;
+  text: string; // Inline text; when a chorus ref exists without override, the library text wins
+  order: number;
+  chorusRefId: string | null; // References ChorusLibraryEntry.id; only valid for type 'chorus'
+  overrideText: string | null; // Per-section override; null = inherit the library text
+}
+
+export interface ChorusLibraryEntry {
+  id: string;
+  title: string;
+  text: string;
+}
+
 export interface MusicalNumber {
   id: string;
   title: string;
   sceneId: string | null; // References MusicalScene.id / EpubChapter.id
   order: number;
+  lyrics: LyricSection[];
 }
 
 export interface MusicalProjectData {
-  version: 1;
+  version: 2;
   enabled: boolean;
   acts: MusicalAct[];
   scenes: MusicalScene[];
   numbers: MusicalNumber[];
+  chorusLibrary: ChorusLibraryEntry[];
 }
 
 export interface WriterProjectData {

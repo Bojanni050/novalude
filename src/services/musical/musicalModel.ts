@@ -1,5 +1,8 @@
 import {
+  ChorusLibraryEntry,
   EpubChapter,
+  LyricSection,
+  LyricSectionType,
   MusicalAct,
   MusicalNumber,
   MusicalProjectData,
@@ -30,11 +33,12 @@ export function createDefaultMusicalData(
 ): MusicalProjectData {
   const actId = createId('act');
   return {
-    version: 1,
+    version: 2,
     enabled: true,
     acts: [{ id: actId, title: actTitle.trim() || 'Act I', order: 0 }],
     scenes: byChapterOrder(chapters).map(chapter => ({ id: chapter.id, actId })),
     numbers: [],
+    chorusLibrary: [],
   };
 }
 
@@ -144,6 +148,7 @@ export function addMusicalNumber(
     title: trimmed,
     sceneId: sceneId && data.scenes.some(scene => scene.id === sceneId) ? sceneId : null,
     order: nextOrder(data.numbers),
+    lyrics: [],
   };
   return { ...data, numbers: [...data.numbers, number] };
 }
@@ -218,6 +223,9 @@ export function normalizeMusicalData(
     });
   });
 
+  const chorusLibrary = parseChorusLibrary(record.chorusLibrary);
+  const chorusIds = new Set(chorusLibrary.map(entry => entry.id));
+
   const numbers: MusicalNumber[] = [];
   const numberIds = new Set<string>();
   const rawNumbers = Array.isArray(record.numbers) ? record.numbers : [];
@@ -231,16 +239,277 @@ export function normalizeMusicalData(
       title: typeof item.title === 'string' ? item.title : `Number ${index + 1}`,
       sceneId: typeof item.sceneId === 'string' ? item.sceneId : null,
       order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : index,
+      lyrics: parseLyricSections(item.lyrics, chorusIds),
     });
   });
 
   const normalized: MusicalProjectData = {
     ...record,
-    version: 1,
+    version: 2,
     enabled: record.enabled !== false,
     acts,
     scenes,
     numbers,
+    chorusLibrary,
   };
   return reconcileMusicalData(normalized, chapters);
+}
+
+const LYRIC_SECTION_TYPES: LyricSectionType[] = ['verse', 'chorus', 'bridge'];
+
+function isLyricSectionType(value: unknown): value is LyricSectionType {
+  return typeof value === 'string' && (LYRIC_SECTION_TYPES as string[]).includes(value);
+}
+
+function parseChorusLibrary(raw: unknown): ChorusLibraryEntry[] {
+  const entries: ChorusLibraryEntry[] = [];
+  const ids = new Set<string>();
+  const rawEntries = Array.isArray(raw) ? raw : [];
+  rawEntries.forEach((value, index) => {
+    const item = asRecord(value);
+    if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id)) return;
+    ids.add(item.id);
+    entries.push({
+      ...item,
+      id: item.id,
+      title: typeof item.title === 'string' ? item.title : `Chorus ${index + 1}`,
+      text: typeof item.text === 'string' ? item.text : '',
+    });
+  });
+  return entries;
+}
+
+function parseLyricSections(raw: unknown, chorusIds: Set<string>): LyricSection[] {
+  const sections: LyricSection[] = [];
+  const ids = new Set<string>();
+  const rawSections = Array.isArray(raw) ? raw : [];
+  rawSections.forEach((value, index) => {
+    const item = asRecord(value);
+    if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id)) return;
+    ids.add(item.id);
+    const type: LyricSectionType = isLyricSectionType(item.type) ? item.type : 'verse';
+    const chorusRefId =
+      type === 'chorus' && typeof item.chorusRefId === 'string' && chorusIds.has(item.chorusRefId)
+        ? item.chorusRefId
+        : null;
+    sections.push({
+      ...item,
+      id: item.id,
+      type,
+      text: typeof item.text === 'string' ? item.text : '',
+      order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : index,
+      chorusRefId,
+      overrideText: chorusRefId && typeof item.overrideText === 'string' ? item.overrideText : null,
+    });
+  });
+  return sections;
+}
+
+/**
+ * Effective text of a lyric section: per-section override wins, then the referenced
+ * library chorus text, then the section's own inline text.
+ */
+export function resolveLyricSectionText(data: MusicalProjectData, section: LyricSection): string {
+  if (section.chorusRefId) {
+    const entry = data.chorusLibrary.find(item => item.id === section.chorusRefId);
+    if (entry) {
+      return section.overrideText !== null ? section.overrideText : entry.text;
+    }
+  }
+  return section.text;
+}
+
+/** Maps the lyrics of one number; returning null from the updater keeps the data unchanged. */
+function updateNumberLyrics(
+  data: MusicalProjectData,
+  numberId: string,
+  update: (lyrics: LyricSection[]) => LyricSection[] | null
+): MusicalProjectData {
+  const number = data.numbers.find(item => item.id === numberId);
+  if (!number) return data;
+  const nextLyrics = update(number.lyrics);
+  if (!nextLyrics) return data;
+  return {
+    ...data,
+    numbers: data.numbers.map(item =>
+      item.id === numberId ? { ...item, lyrics: nextLyrics } : item
+    ),
+  };
+}
+
+export function addLyricSection(
+  data: MusicalProjectData,
+  numberId: string,
+  type: LyricSectionType,
+  text: string = ''
+): MusicalProjectData {
+  if (!isLyricSectionType(type)) return data;
+  return updateNumberLyrics(data, numberId, lyrics => [
+    ...lyrics,
+    {
+      id: createId('lyric'),
+      type,
+      text,
+      order: nextOrder(lyrics),
+      chorusRefId: null,
+      overrideText: null,
+    },
+  ]);
+}
+
+export function updateLyricSection(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string,
+  updates: Partial<Omit<LyricSection, 'id' | 'chorusRefId' | 'overrideText'>>
+): MusicalProjectData {
+  return updateNumberLyrics(data, numberId, lyrics => {
+    const section = lyrics.find(item => item.id === sectionId);
+    if (!section) return null;
+    const next: LyricSection = { ...section, ...updates };
+    if (next.type !== 'chorus' && section.chorusRefId) {
+      // Changing a referenced chorus section to another type inlines the effective
+      // text first, so no content is lost when the reference is stripped.
+      if (updates.text === undefined) {
+        next.text = resolveLyricSectionText(data, section);
+      }
+      next.chorusRefId = null;
+      next.overrideText = null;
+    }
+    return lyrics.map(item => (item.id === sectionId ? next : item));
+  });
+}
+
+export function deleteLyricSection(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string
+): MusicalProjectData {
+  return updateNumberLyrics(data, numberId, lyrics => {
+    if (!lyrics.some(item => item.id === sectionId)) return null;
+    return lyrics.filter(item => item.id !== sectionId);
+  });
+}
+
+export function moveLyricSection(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string,
+  direction: 'up' | 'down'
+): MusicalProjectData {
+  return updateNumberLyrics(data, numberId, lyrics => {
+    const ordered = [...lyrics].sort((a, b) => a.order - b.order);
+    const index = ordered.findIndex(item => item.id === sectionId);
+    const swapWith = direction === 'up' ? index - 1 : index + 1;
+    if (index < 0 || swapWith < 0 || swapWith >= ordered.length) return null;
+    const current = ordered[index];
+    const neighbor = ordered[swapWith];
+    return lyrics.map(item => {
+      if (item.id === current.id) return { ...item, order: neighbor.order };
+      if (item.id === neighbor.id) return { ...item, order: current.order };
+      return item;
+    });
+  });
+}
+
+export function addChorusLibraryEntry(
+  data: MusicalProjectData,
+  title: string,
+  text: string = ''
+): MusicalProjectData {
+  const trimmed = title.trim();
+  if (!trimmed) return data;
+  const entry: ChorusLibraryEntry = { id: createId('chorus'), title: trimmed, text };
+  return { ...data, chorusLibrary: [...data.chorusLibrary, entry] };
+}
+
+export function updateChorusLibraryEntry(
+  data: MusicalProjectData,
+  entryId: string,
+  updates: Partial<Omit<ChorusLibraryEntry, 'id'>>
+): MusicalProjectData {
+  if (!data.chorusLibrary.some(entry => entry.id === entryId)) return data;
+  return {
+    ...data,
+    chorusLibrary: data.chorusLibrary.map(entry =>
+      entry.id === entryId ? { ...entry, ...updates } : entry
+    ),
+  };
+}
+
+export function deleteChorusLibraryEntry(
+  data: MusicalProjectData,
+  entryId: string
+): MusicalProjectData {
+  if (!data.chorusLibrary.some(entry => entry.id === entryId)) return data;
+  // Sections referencing the deleted entry are converted to inline sections with their
+  // effective text, so deleting a library entry never silently drops lyric content.
+  const numbers = data.numbers.map(number => ({
+    ...number,
+    lyrics: number.lyrics.map(section =>
+      section.chorusRefId === entryId
+        ? {
+            ...section,
+            text: resolveLyricSectionText(data, section),
+            chorusRefId: null,
+            overrideText: null,
+          }
+        : section
+    ),
+  }));
+  return {
+    ...data,
+    numbers,
+    chorusLibrary: data.chorusLibrary.filter(entry => entry.id !== entryId),
+  };
+}
+
+export function linkLyricSectionToChorus(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string,
+  chorusId: string
+): MusicalProjectData {
+  if (!data.chorusLibrary.some(entry => entry.id === chorusId)) return data;
+  return updateNumberLyrics(data, numberId, lyrics => {
+    const section = lyrics.find(item => item.id === sectionId);
+    if (!section || section.type !== 'chorus') return null;
+    return lyrics.map(item =>
+      item.id === sectionId ? { ...item, chorusRefId: chorusId, overrideText: null } : item
+    );
+  });
+}
+
+export function setLyricSectionOverride(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string,
+  overrideText: string | null
+): MusicalProjectData {
+  return updateNumberLyrics(data, numberId, lyrics => {
+    const section = lyrics.find(item => item.id === sectionId);
+    if (!section || !section.chorusRefId) return null;
+    return lyrics.map(item => (item.id === sectionId ? { ...item, overrideText } : item));
+  });
+}
+
+export function unlinkLyricSectionFromChorus(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string
+): MusicalProjectData {
+  return updateNumberLyrics(data, numberId, lyrics => {
+    const section = lyrics.find(item => item.id === sectionId);
+    if (!section || !section.chorusRefId) return null;
+    return lyrics.map(item =>
+      item.id === sectionId
+        ? {
+            ...item,
+            text: resolveLyricSectionText(data, section),
+            chorusRefId: null,
+            overrideText: null,
+          }
+        : item
+    );
+  });
 }

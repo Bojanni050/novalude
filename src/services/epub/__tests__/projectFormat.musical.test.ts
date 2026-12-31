@@ -2,10 +2,14 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { EpubBook, EpubChapter, WriterProjectData } from '../../../types/project';
 import {
+  addChorusLibraryEntry,
+  addLyricSection,
   addMusicalAct,
   addMusicalNumber,
   assignMusicalScene,
   createDefaultMusicalData,
+  linkLyricSectionToChorus,
+  setLyricSectionOverride,
 } from '../../musical/musicalModel';
 import { parseChronicleProject, saveChronicleProject } from '../projectFormat';
 
@@ -145,6 +149,7 @@ describe('Chronicle musical persistence', () => {
           title: 'Orphaned Song',
           sceneId: 'deleted',
           order: 0,
+          lyrics: [],
         }],
       },
     };
@@ -153,5 +158,66 @@ describe('Chronicle musical persistence', () => {
     expect(parsed.writerData?.musical?.scenes.some(scene => scene.id === 'deleted')).toBe(false);
     expect(parsed.writerData?.musical?.numbers[0].sceneId).toBeNull();
     expect(parsed.writerData?.musical?.numbers[0].title).toBe('Orphaned Song');
+  });
+
+  it('round-trips lyric sections, the chorus library, and overrides through writer/musical.json', async () => {
+    const book = bookWith();
+    let musical = createDefaultMusicalData(book.chapters, 'Act I');
+    musical = addMusicalNumber(musical, 'Opening', 'a');
+    const numberId = musical.numbers[0].id;
+    musical = addChorusLibraryEntry(musical, 'Refrein', 'Library chorus');
+    const chorusId = musical.chorusLibrary[0].id;
+    musical = addLyricSection(musical, numberId, 'verse', 'Verse line');
+    musical = addLyricSection(musical, numberId, 'chorus');
+    const chorusSectionId = musical.numbers[0].lyrics[1].id;
+    musical = linkLyricSectionToChorus(musical, numberId, chorusSectionId, chorusId);
+    musical = setLyricSectionOverride(musical, numberId, chorusSectionId, 'Local override');
+    book.writerData = { musical };
+
+    const { blob, parsed } = await roundTrip(book);
+    const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
+    const musicalFile = zip.file('writer/musical.json');
+    expect(musicalFile).not.toBeNull();
+    const raw = JSON.parse(await musicalFile!.async('string'));
+
+    expect(raw.version).toBe(2);
+    expect(raw.chorusLibrary).toHaveLength(1);
+    expect(parsed.writerData?.musical).toEqual(book.writerData.musical);
+    expect(parsed.writerData?.musical?.numbers[0].lyrics[1]).toMatchObject({
+      type: 'chorus',
+      chorusRefId: chorusId,
+      overrideText: 'Local override',
+    });
+  });
+
+  it('upgrades a v1 writer/musical.json to version 2 with empty lyrics and chorus library', async () => {
+    const book = bookWith();
+    const musical = createDefaultMusicalData(book.chapters);
+    book.writerData = { musical: addMusicalNumber(musical, 'Opening', 'a') };
+    const { blob } = await roundTrip(book);
+    const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
+
+    // Simuleer een oud v1-bestand: version 1, geen lyrics, geen chorusLibrary
+    const saved = book.writerData.musical!;
+    const v1Musical = {
+      version: 1,
+      enabled: saved.enabled,
+      acts: saved.acts,
+      scenes: saved.scenes,
+      numbers: saved.numbers.map(number => ({
+        id: number.id,
+        title: number.title,
+        sceneId: number.sceneId,
+        order: number.order,
+      })),
+    };
+    zip.file('writer/musical.json', JSON.stringify(v1Musical, null, 2));
+    const v1Buffer = await zip.generateAsync({ type: 'uint8array' });
+    const parsed = await parseChronicleProject(v1Buffer, 'v1-project.chronicle');
+
+    expect(parsed.writerData?.musical?.version).toBe(2);
+    expect(parsed.writerData?.musical?.chorusLibrary).toEqual([]);
+    expect(parsed.writerData?.musical?.numbers[0].lyrics).toEqual([]);
+    expect(parsed.writerData?.musical?.numbers[0].title).toBe('Opening');
   });
 });
