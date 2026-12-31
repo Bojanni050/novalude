@@ -336,7 +336,7 @@
 
 .musical-number-card__links {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) auto;
+  grid-template-columns: minmax(120px, 1fr) minmax(110px, 0.8fr) auto;
   align-items: center;
   gap: 8px;
   margin-top: 8px;
@@ -651,4 +651,16 @@
     max-height: none;
     margin: 0 14px 14px;
   }
+}
+
+/* ---- Cast editor (fase 3a) ---- */
+
+.musical-cast-member__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

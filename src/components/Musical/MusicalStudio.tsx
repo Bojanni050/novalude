@@ -13,11 +13,13 @@ import {
   Power,
   Trash2,
   Unlink,
+  Users,
 } from 'lucide-react';
 import { useEpub } from '../../context/EpubContext';
 import { useTranslation } from '../../i18n/I18nContext';
-import { LyricSectionType, MusicalProjectData } from '../../types/project';
+import { LyricSectionType, MusicalNumberType, MusicalProjectData } from '../../types/project';
 import {
+  addCastMember,
   addChorusLibraryEntry,
   addLyricSection,
   addMusicalAct,
@@ -30,9 +32,11 @@ import {
   deleteMusicalNumber,
   linkLyricSectionToChorus,
   moveLyricSection,
+  removeCastMember,
   resolveLyricSectionText,
   setLyricSectionOverride,
   unlinkLyricSectionFromChorus,
+  updateCastMember,
   updateChorusLibraryEntry,
   updateLyricSection,
   updateMusicalAct,
@@ -44,6 +48,7 @@ export const MusicalStudio: React.FC = () => {
   const {
     book,
     musical,
+    characters,
     updateMusicalData,
     setActiveChapterId,
     setViewMode,
@@ -53,9 +58,11 @@ export const MusicalStudio: React.FC = () => {
   const [newNumberTitle, setNewNumberTitle] = useState('');
   const [newNumberSceneId, setNewNumberSceneId] = useState('');
   const [expandedNumberId, setExpandedNumberId] = useState<string | null>(null);
+  const [expandedCastNumberId, setExpandedCastNumberId] = useState<string | null>(null);
   const [newSectionType, setNewSectionType] = useState<LyricSectionType>('verse');
   const [newChorusTitle, setNewChorusTitle] = useState('');
   const [newChorusText, setNewChorusText] = useState('');
+  const [newCastCharacterId, setNewCastCharacterId] = useState('');
 
   const chapters = useMemo(
     () => [...(book?.chapters || [])].sort((a, b) => a.order - b.order),
@@ -98,6 +105,10 @@ export const MusicalStudio: React.FC = () => {
       : type === 'chorus'
         ? t('musical.chorus')
         : t('musical.bridge');
+  const characterById = useMemo(
+    () => new Map(characters.map(character => [character.id, character])),
+    [characters]
+  );
 
   if (!book) return null;
 
@@ -152,6 +163,13 @@ export const MusicalStudio: React.FC = () => {
       setNewChorusTitle('');
       setNewChorusText('');
     }
+  };
+
+  const handleAddCastMember = (numberId: string) => {
+    if (!musical || !newCastCharacterId) return;
+    const next = addCastMember(musical, numberId, newCastCharacterId);
+    commit(next);
+    if (next !== musical) setNewCastCharacterId('');
   };
 
   const isEnabled = Boolean(musical?.enabled);
@@ -381,6 +399,19 @@ export const MusicalStudio: React.FC = () => {
                       </button>
                       <button
                         type="button"
+                        className="musical-lyrics-toggle"
+                        aria-label={t('musical.cast')}
+                        aria-expanded={expandedCastNumberId === number.id}
+                        title={t('musical.cast')}
+                        onClick={() => setExpandedCastNumberId(
+                          expandedCastNumberId === number.id ? null : number.id
+                        )}
+                      >
+                        <Users size={15} />
+                        <span className="musical-count-badge">{number.cast.length}</span>
+                      </button>
+                      <button
+                        type="button"
                         className="musical-icon-button musical-icon-button--danger"
                         aria-label={`${t('common.delete')} ${number.title}`}
                         title={t('common.delete')}
@@ -406,6 +437,22 @@ export const MusicalStudio: React.FC = () => {
                         {chapters.map(chapter => (
                           <option key={chapter.id} value={chapter.id}>{chapter.title}</option>
                         ))}
+                      </select>
+                      <select
+                        className="musical-select"
+                        aria-label={t('musical.numberType')}
+                        value={number.type || ''}
+                        onChange={event => commit(updateMusicalNumber(musical, number.id, {
+                          type: (event.target.value || null) as MusicalNumberType | null,
+                        }))}
+                      >
+                        <option value="">{t('musical.untyped')}</option>
+                        <option value="opening">{t('musical.typeOpening')}</option>
+                        <option value="solo">{t('musical.typeSolo')}</option>
+                        <option value="duet">{t('musical.typeDuet')}</option>
+                        <option value="ensemble">{t('musical.typeEnsemble')}</option>
+                        <option value="reprise">{t('musical.typeReprise')}</option>
+                        <option value="finale">{t('musical.typeFinale')}</option>
                       </select>
                       <span className="musical-act-badge">{act?.title || t('musical.unassigned')}</span>
                     </div>
@@ -592,6 +639,90 @@ export const MusicalStudio: React.FC = () => {
                                 </div>
                               );
                             })
+                        )}
+                      </div>
+                    )}
+                    {expandedCastNumberId === number.id && (
+                      <div className="musical-lyrics-editor musical-cast-editor" data-testid={`musical-cast-${number.id}`}>
+                        <div className="musical-lyrics-editor__header">
+                          <span className="musical-lyrics-editor__title">{t('musical.cast')}</span>
+                          <div className="musical-add-section-form">
+                            <select
+                              className="musical-select"
+                              value={newCastCharacterId}
+                              aria-label={t('musical.selectCharacter')}
+                              onChange={event => setNewCastCharacterId(event.target.value)}
+                            >
+                              <option value="">{t('musical.selectCharacter')}</option>
+                              {characters
+                                .filter(character => !number.cast.some(member => member.characterId === character.id))
+                                .map(character => (
+                                  <option key={character.id} value={character.id}>{character.name}</option>
+                                ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              disabled={!newCastCharacterId}
+                              onClick={() => handleAddCastMember(number.id)}
+                            >
+                              <Plus size={14} />
+                              <span>{t('musical.addCastMember')}</span>
+                            </button>
+                          </div>
+                        </div>
+                        {characters.length === 0 ? (
+                          <p className="musical-panel__empty">{t('musical.noCharacters')}</p>
+                        ) : number.cast.length === 0 ? (
+                          <p className="musical-panel__empty">{t('musical.noCast')}</p>
+                        ) : (
+                          number.cast.map(member => {
+                            const character = characterById.get(member.characterId);
+                            return (
+                              <div
+                                className="musical-lyric-section musical-cast-member"
+                                key={member.characterId}
+                                data-testid={`musical-cast-member-${member.characterId}`}
+                              >
+                                <div className="musical-lyric-section__row">
+                                  <strong className="musical-cast-member__name">
+                                    {character?.name || member.characterId}
+                                  </strong>
+                                  <button
+                                    type="button"
+                                    className="musical-icon-button musical-icon-button--danger"
+                                    aria-label={t('common.delete')}
+                                    title={t('common.delete')}
+                                    onClick={() => {
+                                      if (window.confirm(t('musical.removeCastMemberConfirm'))) {
+                                        commit(removeCastMember(musical, number.id, member.characterId));
+                                      }
+                                    }}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                                <input
+                                  className="musical-input"
+                                  value={member.vocalRange || ''}
+                                  placeholder={t('musical.vocalRangePlaceholder')}
+                                  aria-label={t('musical.vocalRangePlaceholder')}
+                                  onChange={event => commit(updateCastMember(musical, number.id, member.characterId, {
+                                    vocalRange: event.target.value || null,
+                                  }))}
+                                />
+                                <input
+                                  className="musical-input"
+                                  value={member.notes || ''}
+                                  placeholder={t('musical.castingNotesPlaceholder')}
+                                  aria-label={t('musical.castingNotesPlaceholder')}
+                                  onChange={event => commit(updateCastMember(musical, number.id, member.characterId, {
+                                    notes: event.target.value || null,
+                                  }))}
+                                />
+                              </div>
+                            );
+                          })
                         )}
                       </div>
                     )}

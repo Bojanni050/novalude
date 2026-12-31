@@ -753,6 +753,22 @@ export interface TranslationDictionary {
     deleteChorusConfirm: string;
     usedInSections: string;
     usedInSectionsSingle: string;
+    numberType: string;
+    untyped: string;
+    typeOpening: string;
+    typeSolo: string;
+    typeDuet: string;
+    typeEnsemble: string;
+    typeReprise: string;
+    typeFinale: string;
+    cast: string;
+    addCastMember: string;
+    selectCharacter: string;
+    noCharacters: string;
+    noCast: string;
+    vocalRangePlaceholder: string;
+    castingNotesPlaceholder: string;
+    removeCastMemberConfirm: string;
   };
   castPresence: {
     title: string;
