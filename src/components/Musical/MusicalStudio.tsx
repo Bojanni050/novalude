@@ -4,9 +4,11 @@ import {
   ArrowUp,
   Edit3,
   FileText,
+  GanttChart,
   Layers,
   Library,
   Link2,
+  List,
   ListOrdered,
   Music2,
   Plus,
@@ -17,20 +19,23 @@ import {
 } from 'lucide-react';
 import { useEpub } from '../../context/EpubContext';
 import { useTranslation } from '../../i18n/I18nContext';
-import { LyricSectionType, MusicalNumberType, MusicalProjectData } from '../../types/project';
+import { LyricSectionType, MusicalCue, MusicalCueCategory, MusicalNumberType, MusicalProjectData } from '../../types/project';
 import {
   addCastMember,
   addChorusLibraryEntry,
+  addCue,
   addLyricSection,
   addMusicalAct,
   addMusicalNumber,
   assignMusicalScene,
   createDefaultMusicalData,
   deleteChorusLibraryEntry,
+  deleteCue,
   deleteLyricSection,
   deleteMusicalAct,
   deleteMusicalNumber,
   linkLyricSectionToChorus,
+  moveCue,
   moveLyricSection,
   removeCastMember,
   resolveLyricSectionText,
@@ -38,6 +43,7 @@ import {
   unlinkLyricSectionFromChorus,
   updateCastMember,
   updateChorusLibraryEntry,
+  updateCue,
   updateLyricSection,
   updateMusicalAct,
   updateMusicalNumber,
@@ -63,6 +69,11 @@ export const MusicalStudio: React.FC = () => {
   const [newChorusTitle, setNewChorusTitle] = useState('');
   const [newChorusText, setNewChorusText] = useState('');
   const [newCastCharacterId, setNewCastCharacterId] = useState('');
+  const [cueView, setCueView] = useState<'list' | 'timeline'>('list');
+  const [newCueSceneId, setNewCueSceneId] = useState('');
+  const [newCueCategory, setNewCueCategory] = useState<MusicalCueCategory>('music');
+  const [newCueDescription, setNewCueDescription] = useState('');
+  const [newCueTime, setNewCueTime] = useState('');
 
   const chapters = useMemo(
     () => [...(book?.chapters || [])].sort((a, b) => a.order - b.order),
@@ -109,6 +120,36 @@ export const MusicalStudio: React.FC = () => {
     () => new Map(characters.map(character => [character.id, character])),
     [characters]
   );
+  const cues = useMemo(
+    () => musical?.cues || [],
+    [musical]
+  );
+  const cuesByScene = useMemo(() => {
+    const map = new Map<string | null, MusicalCue[]>();
+    cues.forEach(cue => {
+      const list = map.get(cue.sceneId) || [];
+      list.push(cue);
+      map.set(cue.sceneId, list);
+    });
+    map.forEach(list => list.sort((a, b) => a.order - b.order));
+    return map;
+  }, [cues]);
+  const categoryLabel = (category: MusicalCueCategory | null) => {
+    switch (category) {
+      case 'music':
+        return t('musical.categoryMusic');
+      case 'choreography':
+        return t('musical.categoryChoreography');
+      case 'lighting':
+        return t('musical.categoryLighting');
+      case 'sound':
+        return t('musical.categorySound');
+      case 'transition':
+        return t('musical.categoryTransition');
+      default:
+        return t('musical.uncategorized');
+    }
+  };
 
   if (!book) return null;
 
@@ -171,6 +212,88 @@ export const MusicalStudio: React.FC = () => {
     commit(next);
     if (next !== musical) setNewCastCharacterId('');
   };
+
+  const handleAddCue = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!musical || !newCueDescription.trim()) return;
+    const next = addCue(
+      musical,
+      newCueSceneId || null,
+      newCueCategory,
+      newCueDescription,
+      newCueTime.trim() || null
+    );
+    commit(next);
+    if (next !== musical) {
+      setNewCueDescription('');
+      setNewCueTime('');
+    }
+  };
+
+  const renderCueRow = (data: MusicalProjectData, cue: MusicalCue) => (
+    <div className="musical-cue-row" key={cue.id} data-testid={`musical-cue-${cue.id}`}>
+      <span className={`musical-cue-badge musical-cue-badge--${cue.category || 'none'}`}>
+        {categoryLabel(cue.category)}
+      </span>
+      <input
+        className="musical-input musical-cue-row__description"
+        value={cue.description}
+        aria-label={t('musical.cueDescriptionLabel')}
+        onChange={event => commit(updateCue(data, cue.id, { description: event.target.value }))}
+      />
+      <input
+        className="musical-input musical-cue-row__time"
+        value={cue.time || ''}
+        placeholder={t('musical.cueTimePlaceholder')}
+        aria-label={t('musical.cueTimeLabel')}
+        onChange={event => commit(updateCue(data, cue.id, { time: event.target.value || null }))}
+      />
+      <select
+        className="musical-select musical-cue-row__scene"
+        value={cue.sceneId || ''}
+        aria-label={t('musical.cueSceneLabel')}
+        onChange={event => commit(updateCue(data, cue.id, { sceneId: event.target.value || null }))}
+      >
+        <option value="">{t('musical.unassigned')}</option>
+        {chapters.map(chapter => (
+          <option key={chapter.id} value={chapter.id}>
+            {chapter.title}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        className="musical-icon-button"
+        aria-label={t('musical.moveCueUp')}
+        title={t('musical.moveCueUp')}
+        onClick={() => commit(moveCue(data, cue.id, 'up'))}
+      >
+        <ArrowUp size={14} />
+      </button>
+      <button
+        type="button"
+        className="musical-icon-button"
+        aria-label={t('musical.moveCueDown')}
+        title={t('musical.moveCueDown')}
+        onClick={() => commit(moveCue(data, cue.id, 'down'))}
+      >
+        <ArrowDown size={14} />
+      </button>
+      <button
+        type="button"
+        className="musical-icon-button musical-icon-button--danger"
+        aria-label={t('common.delete')}
+        title={t('common.delete')}
+        onClick={() => {
+          if (window.confirm(t('musical.deleteCueConfirm'))) {
+            commit(deleteCue(data, cue.id));
+          }
+        }}
+      >
+        <Trash2 size={14} />
+      </button>
+    </div>
+  );
 
   const isEnabled = Boolean(musical?.enabled);
 
@@ -735,91 +858,261 @@ export const MusicalStudio: React.FC = () => {
       )}
 
       {isEnabled && musical && (
-        <section className="musical-panel musical-library-panel" aria-label={t('musical.chorusLibrary')}>
-          <div className="musical-panel__header">
-            <div className="musical-panel__title">
-              <Library size={17} />
-              <h2>{t('musical.chorusLibrary')}</h2>
-              <span className="musical-count-badge">{chorusLibrary.length}</span>
+        <div className="musical-studio__lower">
+          <section className="musical-panel musical-cues-panel" aria-label={t('musical.cues')}>
+            <div className="musical-panel__header">
+              <div className="musical-panel__title">
+                <GanttChart size={17} />
+                <h2>{t('musical.cues')}</h2>
+                <span className="musical-count-badge">{cues.length}</span>
+              </div>
+              <div className="musical-view-toggle" role="group" aria-label={t('musical.cueView')}>
+                <button
+                  type="button"
+                  className={cueView === 'list' ? 'active' : ''}
+                  aria-pressed={cueView === 'list'}
+                  title={t('musical.listView')}
+                  aria-label={t('musical.listView')}
+                  onClick={() => setCueView('list')}
+                >
+                  <List size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={cueView === 'timeline' ? 'active' : ''}
+                  aria-pressed={cueView === 'timeline'}
+                  title={t('musical.timelineView')}
+                  aria-label={t('musical.timelineView')}
+                  onClick={() => setCueView('timeline')}
+                >
+                  <GanttChart size={14} />
+                </button>
+              </div>
             </div>
-          </div>
-          <form className="musical-inline-form" onSubmit={handleAddChorus}>
-            <input
-              className="musical-input"
-              value={newChorusTitle}
-              onChange={event => setNewChorusTitle(event.target.value)}
-              placeholder={t('musical.chorusTitlePlaceholder')}
-              aria-label={t('musical.chorusTitlePlaceholder')}
-            />
-            <input
-              className="musical-input"
-              value={newChorusText}
-              onChange={event => setNewChorusText(event.target.value)}
-              placeholder={t('musical.chorusTextPlaceholder')}
-              aria-label={t('musical.chorusTextPlaceholder')}
-            />
-            <button
-              type="submit"
-              className="btn btn-sm btn-primary"
-              disabled={!newChorusTitle.trim()}
-            >
-              <Plus size={14} />
-              <span>{t('musical.addChorus')}</span>
-            </button>
-          </form>
-          <div className="musical-panel__content">
-            {chorusLibrary.length === 0 ? (
-              <p className="musical-panel__empty">{t('musical.noChoruses')}</p>
+            <form className="musical-cue-form" onSubmit={handleAddCue}>
+              <select
+                className="musical-select"
+                value={newCueSceneId}
+                aria-label={t('musical.cueSceneLabel')}
+                onChange={event => setNewCueSceneId(event.target.value)}
+              >
+                <option value="">{t('musical.unassigned')}</option>
+                {chapters.map(chapter => (
+                  <option key={chapter.id} value={chapter.id}>
+                    {chapter.title}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="musical-select"
+                value={newCueCategory}
+                aria-label={t('musical.cueCategory')}
+                onChange={event => setNewCueCategory(event.target.value as MusicalCueCategory)}
+              >
+                <option value="music">{t('musical.categoryMusic')}</option>
+                <option value="choreography">{t('musical.categoryChoreography')}</option>
+                <option value="lighting">{t('musical.categoryLighting')}</option>
+                <option value="sound">{t('musical.categorySound')}</option>
+                <option value="transition">{t('musical.categoryTransition')}</option>
+              </select>
+              <input
+                className="musical-input"
+                value={newCueDescription}
+                placeholder={t('musical.cueDescriptionPlaceholder')}
+                aria-label={t('musical.cueDescriptionPlaceholder')}
+                onChange={event => setNewCueDescription(event.target.value)}
+              />
+              <input
+                className="musical-input musical-cue-time-input"
+                value={newCueTime}
+                placeholder={t('musical.cueTimePlaceholder')}
+                aria-label={t('musical.cueTimePlaceholder')}
+                onChange={event => setNewCueTime(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn-sm btn-primary"
+                disabled={!newCueDescription.trim()}
+              >
+                <Plus size={14} />
+                <span>{t('musical.addCue')}</span>
+              </button>
+            </form>
+            {cueView === 'list' ? (
+              <div className="musical-panel__content musical-cue-list">
+                {cues.length === 0 ? (
+                  <p className="musical-panel__empty">{t('musical.noCues')}</p>
+                ) : (
+                  <>
+                    {chapters.map(chapter => {
+                      const sceneCues = cuesByScene.get(chapter.id) || [];
+                      if (sceneCues.length === 0) return null;
+                      return (
+                        <div className="musical-cue-group" key={chapter.id}>
+                          <h3 className="musical-cue-group__title">{chapter.title}</h3>
+                          {sceneCues.map(cue => renderCueRow(musical, cue))}
+                        </div>
+                      );
+                    })}
+                    {(cuesByScene.get(null) || []).length > 0 && (
+                      <div className="musical-cue-group">
+                        <h3 className="musical-cue-group__title">{t('musical.unassigned')}</h3>
+                        {(cuesByScene.get(null) || []).map(cue => renderCueRow(musical, cue))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             ) : (
-              <div className="musical-library-list">
-                {chorusLibrary.map(entry => {
-                  const usageCount = chorusUsageById.get(entry.id) || 0;
-                  return (
-                    <article className="musical-chorus-card" key={entry.id} data-testid={`musical-chorus-${entry.id}`}>
-                      <div className="musical-card__row">
-                        <input
-                          className="musical-title-input"
-                          value={entry.title}
-                          aria-label={t('musical.chorusTitleLabel')}
-                          onChange={event => commit(updateChorusLibraryEntry(musical, entry.id, {
-                            title: event.target.value,
-                          }))}
-                        />
-                        <button
-                          type="button"
-                          className="musical-icon-button musical-icon-button--danger"
-                          aria-label={`${t('common.delete')} ${entry.title}`}
-                          title={t('common.delete')}
-                          onClick={() => {
-                            if (window.confirm(t('musical.deleteChorusConfirm'))) {
-                              commit(deleteChorusLibraryEntry(musical, entry.id));
-                            }
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+              <div className="musical-panel__content musical-timeline">
+                <p className="musical-inherit-note">{t('musical.timelineHint')}</p>
+                {cues.length === 0 ? (
+                  <p className="musical-panel__empty">{t('musical.noCues')}</p>
+                ) : (
+                  <div className="musical-timeline__flow">
+                    {chapters.map(chapter => {
+                      const scene = sceneById.get(chapter.id);
+                      const act = scene?.actId ? actById.get(scene.actId) : undefined;
+                      const sceneCues = cuesByScene.get(chapter.id) || [];
+                      return (
+                        <div className="musical-timeline__scene" key={chapter.id}>
+                          <div className="musical-timeline__node">
+                            <span className="musical-timeline__dot" />
+                            <div className="musical-timeline__scene-label">
+                              <strong>{chapter.title}</strong>
+                              <span className="musical-act-badge">
+                                {act ? act.title : t('musical.unassigned')}
+                              </span>
+                            </div>
+                          </div>
+                          {sceneCues.length > 0 && (
+                            <div className="musical-timeline__cues">
+                              {sceneCues.map(cue => (
+                                <span
+                                  className={`musical-cue-chip musical-cue-chip--${cue.category || 'none'}`}
+                                  key={cue.id}
+                                >
+                                  {cue.time && <em>{cue.time}</em>}
+                                  {cue.description}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {(cuesByScene.get(null) || []).length > 0 && (
+                      <div className="musical-timeline__scene">
+                        <div className="musical-timeline__node">
+                          <span className="musical-timeline__dot" />
+                          <div className="musical-timeline__scene-label">
+                            <strong>{t('musical.unassigned')}</strong>
+                          </div>
+                        </div>
+                        <div className="musical-timeline__cues">
+                          {(cuesByScene.get(null) || []).map(cue => (
+                            <span
+                              className={`musical-cue-chip musical-cue-chip--${cue.category || 'none'}`}
+                              key={cue.id}
+                            >
+                              {cue.time && <em>{cue.time}</em>}
+                              {cue.description}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                      <textarea
-                        className="musical-textarea"
-                        value={entry.text}
-                        aria-label={t('musical.chorusTextLabel')}
-                        onChange={event => commit(updateChorusLibraryEntry(musical, entry.id, {
-                          text: event.target.value,
-                        }))}
-                      />
-                      <div className="musical-chorus-card__meta">
-                        {t(
-                          usageCount === 1 ? 'musical.usedInSectionsSingle' : 'musical.usedInSections',
-                          { count: usageCount }
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
+                    )}
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        </section>
+          </section>
+          <section className="musical-panel musical-library-panel" aria-label={t('musical.chorusLibrary')}>
+            <div className="musical-panel__header">
+              <div className="musical-panel__title">
+                <Library size={17} />
+                <h2>{t('musical.chorusLibrary')}</h2>
+                <span className="musical-count-badge">{chorusLibrary.length}</span>
+              </div>
+            </div>
+            <form className="musical-inline-form" onSubmit={handleAddChorus}>
+              <input
+                className="musical-input"
+                value={newChorusTitle}
+                onChange={event => setNewChorusTitle(event.target.value)}
+                placeholder={t('musical.chorusTitlePlaceholder')}
+                aria-label={t('musical.chorusTitlePlaceholder')}
+              />
+              <input
+                className="musical-input"
+                value={newChorusText}
+                onChange={event => setNewChorusText(event.target.value)}
+                placeholder={t('musical.chorusTextPlaceholder')}
+                aria-label={t('musical.chorusTextPlaceholder')}
+              />
+              <button
+                type="submit"
+                className="btn btn-sm btn-primary"
+                disabled={!newChorusTitle.trim()}
+              >
+                <Plus size={14} />
+                <span>{t('musical.addChorus')}</span>
+              </button>
+            </form>
+            <div className="musical-panel__content">
+              {chorusLibrary.length === 0 ? (
+                <p className="musical-panel__empty">{t('musical.noChoruses')}</p>
+              ) : (
+                <div className="musical-library-list">
+                  {chorusLibrary.map(entry => {
+                    const usageCount = chorusUsageById.get(entry.id) || 0;
+                    return (
+                      <article className="musical-chorus-card" key={entry.id} data-testid={`musical-chorus-${entry.id}`}>
+                        <div className="musical-card__row">
+                          <input
+                            className="musical-title-input"
+                            value={entry.title}
+                            aria-label={t('musical.chorusTitleLabel')}
+                            onChange={event => commit(updateChorusLibraryEntry(musical, entry.id, {
+                              title: event.target.value,
+                            }))}
+                          />
+                          <button
+                            type="button"
+                            className="musical-icon-button musical-icon-button--danger"
+                            aria-label={`${t('common.delete')} ${entry.title}`}
+                            title={t('common.delete')}
+                            onClick={() => {
+                              if (window.confirm(t('musical.deleteChorusConfirm'))) {
+                                commit(deleteChorusLibraryEntry(musical, entry.id));
+                              }
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                        <textarea
+                          className="musical-textarea"
+                          value={entry.text}
+                          aria-label={t('musical.chorusTextLabel')}
+                          onChange={event => commit(updateChorusLibraryEntry(musical, entry.id, {
+                            text: event.target.value,
+                          }))}
+                        />
+                        <div className="musical-chorus-card__meta">
+                          {t(
+                            usageCount === 1 ? 'musical.usedInSectionsSingle' : 'musical.usedInSections',
+                            { count: usageCount }
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

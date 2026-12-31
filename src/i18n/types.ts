@@ -769,6 +769,28 @@ export interface TranslationDictionary {
     vocalRangePlaceholder: string;
     castingNotesPlaceholder: string;
     removeCastMemberConfirm: string;
+    cues: string;
+    cueView: string;
+    listView: string;
+    timelineView: string;
+    timelineHint: string;
+    addCue: string;
+    cueSceneLabel: string;
+    cueCategory: string;
+    categoryMusic: string;
+    categoryChoreography: string;
+    categoryLighting: string;
+    categorySound: string;
+    categoryTransition: string;
+    uncategorized: string;
+    cueDescriptionPlaceholder: string;
+    cueDescriptionLabel: string;
+    cueTimePlaceholder: string;
+    cueTimeLabel: string;
+    noCues: string;
+    deleteCueConfirm: string;
+    moveCueUp: string;
+    moveCueDown: string;
   };
   castPresence: {
     title: string;
