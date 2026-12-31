@@ -791,6 +791,13 @@ export const ptBR: TranslationDictionary = {
     deleteCueConfirm: 'Excluir esta pista?',
     moveCueUp: 'Mover pista para cima',
     moveCueDown: 'Mover pista para baixo',
+    exports: 'Exportações',
+    exportLibretto: 'Libretto',
+    exportLyrics: 'Letras',
+    exportCueSheet: 'Roteiro de pistas',
+    exportCast: 'Elenco',
+    exportSaved: 'Salvo como {name}',
+    exportFailed: 'Falha na exportação. Tente novamente.',
   },
   castPresence: {
     title: 'Matriz de Presença',

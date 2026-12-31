@@ -791,6 +791,13 @@ export const en: TranslationDictionary = {
     deleteCueConfirm: 'Delete this cue?',
     moveCueUp: 'Move cue up',
     moveCueDown: 'Move cue down',
+    exports: 'Exports',
+    exportLibretto: 'Libretto',
+    exportLyrics: 'Lyrics',
+    exportCueSheet: 'Cue sheet',
+    exportCast: 'Cast',
+    exportSaved: 'Saved as {name}',
+    exportFailed: 'Export failed. Please try again.',
   },
   castPresence: {
     title: 'Presence Grid',

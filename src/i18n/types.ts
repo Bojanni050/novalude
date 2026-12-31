@@ -791,6 +791,13 @@ export interface TranslationDictionary {
     deleteCueConfirm: string;
     moveCueUp: string;
     moveCueDown: string;
+    exports: string;
+    exportLibretto: string;
+    exportLyrics: string;
+    exportCueSheet: string;
+    exportCast: string;
+    exportSaved: string;
+    exportFailed: string;
   };
   castPresence: {
     title: string;

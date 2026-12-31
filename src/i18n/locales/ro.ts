@@ -791,6 +791,13 @@ export const ro: TranslationDictionary = {
     deleteCueConfirm: 'Ștergi acest reper?',
     moveCueUp: 'Mută reperul în sus',
     moveCueDown: 'Mută reperul în jos',
+    exports: 'Exporturi',
+    exportLibretto: 'Libret',
+    exportLyrics: 'Versuri',
+    exportCueSheet: 'Foaie de repere',
+    exportCast: 'Distribuție',
+    exportSaved: 'Salvat ca {name}',
+    exportFailed: 'Export eșuat. Încearcă din nou.',
   },
   castPresence: {
     title: 'Grilă de Prezență',

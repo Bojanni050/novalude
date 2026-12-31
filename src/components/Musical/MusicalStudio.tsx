@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Edit3,
   FileText,
   GanttChart,
@@ -19,7 +20,16 @@ import {
 } from 'lucide-react';
 import { useEpub } from '../../context/EpubContext';
 import { useTranslation } from '../../i18n/I18nContext';
+import { saveFileWithDialog } from '../../services/native/tauriFs';
 import { LyricSectionType, MusicalCue, MusicalCueCategory, MusicalNumberType, MusicalProjectData } from '../../types/project';
+import {
+  buildCueSheetDocx,
+  buildLibrettoDocx,
+  buildLyricsDocx,
+  MusicalExportLabels,
+  MusicalExportSource,
+  sanitizeFilename,
+} from '../../services/musical/musicalExport';
 import {
   addCastMember,
   addChorusLibraryEntry,
@@ -74,6 +84,7 @@ export const MusicalStudio: React.FC = () => {
   const [newCueCategory, setNewCueCategory] = useState<MusicalCueCategory>('music');
   const [newCueDescription, setNewCueDescription] = useState('');
   const [newCueTime, setNewCueTime] = useState('');
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const chapters = useMemo(
     () => [...(book?.chapters || [])].sort((a, b) => a.order - b.order),
@@ -148,6 +159,24 @@ export const MusicalStudio: React.FC = () => {
         return t('musical.categoryTransition');
       default:
         return t('musical.uncategorized');
+    }
+  };
+  const numberTypeLabel = (type: MusicalNumberType | null) => {
+    switch (type) {
+      case 'opening':
+        return t('musical.typeOpening');
+      case 'solo':
+        return t('musical.typeSolo');
+      case 'duet':
+        return t('musical.typeDuet');
+      case 'ensemble':
+        return t('musical.typeEnsemble');
+      case 'reprise':
+        return t('musical.typeReprise');
+      case 'finale':
+        return t('musical.typeFinale');
+      default:
+        return t('musical.untyped');
     }
   };
 
@@ -295,6 +324,62 @@ export const MusicalStudio: React.FC = () => {
     </div>
   );
 
+  const handleExport = async (kind: 'libretto' | 'lyrics' | 'cueSheet') => {
+    if (!book || !musical) return;
+    const labels: MusicalExportLabels = {
+      libretto: t('musical.exportLibretto'),
+      lyrics: t('musical.exportLyrics'),
+      cueSheet: t('musical.exportCueSheet'),
+      cast: t('musical.exportCast'),
+      unassigned: t('musical.unassigned'),
+      noCues: t('musical.noCues'),
+      time: t('musical.cueTimeLabel'),
+      category: t('musical.cueCategory'),
+      description: t('musical.cueDescriptionLabel'),
+      sectionLabel: sectionTypeLabel,
+      categoryLabel,
+      numberTypeLabel,
+    };
+    const source: MusicalExportSource = {
+      title: book.metadata.title,
+      chapters: book.chapters.map(chapter => ({
+        id: chapter.id,
+        title: chapter.title,
+        content: chapter.content,
+        order: chapter.order,
+      })),
+      characters: characters.map(character => ({ id: character.id, name: character.name })),
+      data: musical,
+      labels,
+    };
+    const builders = {
+      libretto: buildLibrettoDocx,
+      lyrics: buildLyricsDocx,
+      cueSheet: buildCueSheetDocx,
+    };
+    const suffixes = { libretto: 'libretto', lyrics: 'lyrics', cueSheet: 'cue-sheet' };
+    const filename = `${sanitizeFilename(book.metadata.title)}-${suffixes[kind]}.docx`;
+    try {
+      const blob = await builders[kind](source);
+      const result = await saveFileWithDialog(
+        filename,
+        {
+          name: 'Word document',
+          extensions: ['docx'],
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        },
+        blob
+      );
+      if (result.saved) {
+        setExportStatus(t('musical.exportSaved', { name: result.fileName || filename }));
+        window.setTimeout(() => setExportStatus(null), 8000);
+      }
+    } catch (error) {
+      console.error('Musical export failed', error);
+      setExportStatus(t('musical.exportFailed'));
+    }
+  };
+
   const isEnabled = Boolean(musical?.enabled);
 
   return (
@@ -307,17 +392,50 @@ export const MusicalStudio: React.FC = () => {
             <p>{t('musical.subtitle')}</p>
           </div>
         </div>
-        {isEnabled && (
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost musical-disable-button"
-            onClick={() => musical && updateMusicalData({ ...musical, enabled: false })}
-          >
-            <Power size={14} />
-            <span>{t('musical.disable')}</span>
-          </button>
+        {isEnabled && musical && (
+          <div className="musical-studio__actions">
+            <div className="musical-export-group" role="group" aria-label={t('musical.exports')}>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => void handleExport('libretto')}
+              >
+                <BookOpen size={14} />
+                <span>{t('musical.exportLibretto')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => void handleExport('lyrics')}
+              >
+                <FileText size={14} />
+                <span>{t('musical.exportLyrics')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => void handleExport('cueSheet')}
+              >
+                <ListOrdered size={14} />
+                <span>{t('musical.exportCueSheet')}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost musical-disable-button"
+              onClick={() => musical && updateMusicalData({ ...musical, enabled: false })}
+            >
+              <Power size={14} />
+              <span>{t('musical.disable')}</span>
+            </button>
+          </div>
         )}
       </header>
+      {exportStatus && (
+        <p className="musical-export-status" role="status">
+          {exportStatus}
+        </p>
+      )}
 
       {!isEnabled || !musical ? (
         <div className="musical-empty-state">

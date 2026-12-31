@@ -915,3 +915,30 @@
     max-width: none;
   }
 }
+
+/* ---- Exports (fase 3c) ---- */
+
+.musical-studio__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.musical-export-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.musical-export-status {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 24px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  background: rgba(230, 190, 117, 0.06);
+  border-bottom: 1px solid var(--musical-border);
+}
