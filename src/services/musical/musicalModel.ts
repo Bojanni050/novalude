@@ -6,6 +6,8 @@ import {
   LyricSectionType,
   MusicalAct,
   MusicalCastMember,
+  MusicalCue,
+  MusicalCueCategory,
   MusicalNumber,
   MusicalNumberType,
   MusicalProjectData,
@@ -36,18 +38,25 @@ function isMusicalNumberType(value: unknown): value is MusicalNumberType {
   return typeof value === 'string' && (MUSICAL_NUMBER_TYPES as string[]).includes(value);
 }
 
+const MUSICAL_CUE_CATEGORIES: MusicalCueCategory[] = ['music', 'choreography', 'lighting', 'sound', 'transition'];
+
+function isMusicalCueCategory(value: unknown): value is MusicalCueCategory {
+  return typeof value === 'string' && (MUSICAL_CUE_CATEGORIES as string[]).includes(value);
+}
+
 export function createDefaultMusicalData(
   chapters: EpubChapter[],
   actTitle: string = 'Act I'
 ): MusicalProjectData {
   const actId = createId('act');
   return {
-    version: 3,
+    version: 4,
     enabled: true,
     acts: [{ id: actId, title: actTitle.trim() || 'Act I', order: 0 }],
     scenes: byChapterOrder(chapters).map(chapter => ({ id: chapter.id, actId })),
     numbers: [],
     chorusLibrary: [],
+    cues: [],
   };
 }
 
@@ -103,7 +112,16 @@ export function reconcileMusicalData(
     return next;
   });
 
-  if (!scenesChanged && !numbersChanged) {
+  let cuesChanged = false;
+  const cues = (data.cues || []).map(cue => {
+    if (cue.sceneId !== null && !chapterIds.has(cue.sceneId)) {
+      cuesChanged = true;
+      return { ...cue, sceneId: null };
+    }
+    return cue;
+  });
+
+  if (!scenesChanged && !numbersChanged && !cuesChanged) {
     return data;
   }
 
@@ -111,6 +129,7 @@ export function reconcileMusicalData(
     ...data,
     scenes: scenesChanged ? scenes : data.scenes,
     numbers: numbersChanged ? numbers : data.numbers,
+    cues: cuesChanged ? cues : data.cues,
   };
 }
 
@@ -274,16 +293,19 @@ export function normalizeMusicalData(
     });
   });
 
+  const cues = parseCues(record.cues);
+
   const normalized: MusicalProjectData = {
     ...record,
-    version: 3,
+    version: 4,
     enabled: record.enabled !== false,
     acts,
     scenes,
     numbers,
     chorusLibrary,
+    cues,
   };
-  return reconcileMusicalData(normalized, chapters);
+  return reconcileMusicalData(normalized, chapters, characters);
 }
 
 const LYRIC_SECTION_TYPES: LyricSectionType[] = ['verse', 'chorus', 'bridge'];
@@ -619,4 +641,110 @@ export function removeCastMember(
     if (!cast.some(member => member.characterId === characterId)) return null;
     return cast.filter(member => member.characterId !== characterId);
   });
+}
+
+function parseCues(raw: unknown): MusicalCue[] {
+  const cues: MusicalCue[] = [];
+  const ids = new Set<string>();
+  const rawCues = Array.isArray(raw) ? raw : [];
+  rawCues.forEach((value, index) => {
+    const item = asRecord(value);
+    if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id)) return;
+    ids.add(item.id);
+    cues.push({
+      id: item.id,
+      sceneId: typeof item.sceneId === 'string' ? item.sceneId : null,
+      category: isMusicalCueCategory(item.category) ? item.category : null,
+      description: typeof item.description === 'string' ? item.description : '',
+      time: typeof item.time === 'string' ? item.time : null,
+      order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : index,
+    });
+  });
+  return cues;
+}
+
+function nextCueOrder(cues: MusicalCue[], sceneId: string | null): number {
+  return cues
+    .filter(cue => cue.sceneId === sceneId)
+    .reduce((max, cue) => Math.max(max, cue.order), -1) + 1;
+}
+
+export function addCue(
+  data: MusicalProjectData,
+  sceneId: string | null,
+  category: MusicalCueCategory,
+  description: string,
+  time: string | null = null
+): MusicalProjectData {
+  const trimmed = description.trim();
+  if (!trimmed) return data;
+  if (!isMusicalCueCategory(category)) return data;
+  if (sceneId !== null && !data.scenes.some(scene => scene.id === sceneId)) return data;
+  const cue: MusicalCue = {
+    id: createId('cue'),
+    sceneId,
+    category,
+    description: trimmed,
+    time,
+    order: nextCueOrder(data.cues || [], sceneId),
+  };
+  return { ...data, cues: [...(data.cues || []), cue] };
+}
+
+export function updateCue(
+  data: MusicalProjectData,
+  cueId: string,
+  updates: Partial<Omit<MusicalCue, 'id'>>
+): MusicalProjectData {
+  const normalizedUpdates = { ...updates };
+  if (
+    normalizedUpdates.sceneId !== undefined &&
+    normalizedUpdates.sceneId !== null &&
+    !data.scenes.some(scene => scene.id === normalizedUpdates.sceneId)
+  ) {
+    normalizedUpdates.sceneId = null;
+  }
+  if (
+    normalizedUpdates.category !== undefined &&
+    normalizedUpdates.category !== null &&
+    !isMusicalCueCategory(normalizedUpdates.category)
+  ) {
+    normalizedUpdates.category = null;
+  }
+  return {
+    ...data,
+    cues: (data.cues || []).map(cue =>
+      cue.id === cueId ? { ...cue, ...normalizedUpdates } : cue
+    ),
+  };
+}
+
+export function deleteCue(data: MusicalProjectData, cueId: string): MusicalProjectData {
+  return { ...data, cues: (data.cues || []).filter(cue => cue.id !== cueId) };
+}
+
+export function moveCue(
+  data: MusicalProjectData,
+  cueId: string,
+  direction: 'up' | 'down'
+): MusicalProjectData {
+  const cues = data.cues || [];
+  const cue = cues.find(item => item.id === cueId);
+  if (!cue) return data;
+  // Wissel alleen met de buur binnen dezelfde scène
+  const sceneCues = cues
+    .filter(item => item.sceneId === cue.sceneId)
+    .sort((a, b) => a.order - b.order);
+  const index = sceneCues.findIndex(item => item.id === cueId);
+  const swapWith = direction === 'up' ? index - 1 : index + 1;
+  if (index < 0 || swapWith < 0 || swapWith >= sceneCues.length) return data;
+  const neighbor = sceneCues[swapWith];
+  return {
+    ...data,
+    cues: cues.map(item => {
+      if (item.id === cue.id) return { ...item, order: neighbor.order };
+      if (item.id === neighbor.id) return { ...item, order: cue.order };
+      return item;
+    }),
+  };
 }

@@ -4,6 +4,7 @@ import { EpubBook, EpubChapter, WriterProjectData } from '../../../types/project
 import {
   addCastMember,
   addChorusLibraryEntry,
+  addCue,
   addLyricSection,
   addMusicalAct,
   addMusicalNumber,
@@ -183,7 +184,7 @@ describe('Chronicle musical persistence', () => {
     expect(musicalFile).not.toBeNull();
     const raw = JSON.parse(await musicalFile!.async('string'));
 
-    expect(raw.version).toBe(3);
+    expect(raw.version).toBe(4);
     expect(raw.chorusLibrary).toHaveLength(1);
     expect(parsed.writerData?.musical).toEqual(book.writerData.musical);
     expect(parsed.writerData?.musical?.numbers[0].lyrics[1]).toMatchObject({
@@ -218,7 +219,7 @@ describe('Chronicle musical persistence', () => {
     const v1Buffer = await zip.generateAsync({ type: 'uint8array' });
     const parsed = await parseChronicleProject(v1Buffer, 'v1-project.chronicle');
 
-    expect(parsed.writerData?.musical?.version).toBe(3);
+    expect(parsed.writerData?.musical?.version).toBe(4);
     expect(parsed.writerData?.musical?.chorusLibrary).toEqual([]);
     expect(parsed.writerData?.musical?.numbers[0].lyrics).toEqual([]);
     expect(parsed.writerData?.musical?.numbers[0].title).toBe('Opening');
@@ -238,7 +239,7 @@ describe('Chronicle musical persistence', () => {
     const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
     const raw = JSON.parse(await zip.file('writer/musical.json')!.async('string'));
 
-    expect(raw.version).toBe(3);
+    expect(raw.version).toBe(4);
     expect(raw.numbers[0].type).toBe('opening');
     expect(raw.numbers[0].cast).toEqual([
       { characterId: 'char-1', vocalRange: 'Sopraan A3-C6', notes: 'Lead vocal' },
@@ -266,5 +267,27 @@ describe('Chronicle musical persistence', () => {
     const parsed = await parseChronicleProject(buffer, 'stale-cast.chronicle');
 
     expect(parsed.writerData?.musical?.numbers[0].cast.map(member => member.characterId)).toEqual(['char-1']);
+  });
+
+  it('round-trips cues through writer/musical.json', async () => {
+    const book = bookWith();
+    let musical = createDefaultMusicalData(book.chapters, 'Act I');
+    musical = addCue(musical, 'a', 'music', 'Overture', '0:00');
+    musical = addCue(musical, 'b', 'transition', 'Scene change', null);
+    book.writerData = { musical };
+
+    const { blob, parsed } = await roundTrip(book);
+    const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
+    const raw = JSON.parse(await zip.file('writer/musical.json')!.async('string'));
+
+    expect(raw.version).toBe(4);
+    expect(raw.cues).toHaveLength(2);
+    expect(parsed.writerData?.musical).toEqual(book.writerData.musical);
+    expect(parsed.writerData?.musical?.cues[0]).toMatchObject({
+      sceneId: 'a',
+      category: 'music',
+      description: 'Overture',
+      time: '0:00',
+    });
   });
 });

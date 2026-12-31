@@ -306,13 +306,25 @@ export interface MusicalNumber {
   cast: MusicalCastMember[];
 }
 
+export type MusicalCueCategory = 'music' | 'choreography' | 'lighting' | 'sound' | 'transition';
+
+export interface MusicalCue {
+  id: string;
+  sceneId: string | null; // References MusicalScene.id / EpubChapter.id; null = unassigned
+  category: MusicalCueCategory | null;
+  description: string;
+  time: string | null; // Free-form cue time (clock time, bar number, trigger)
+  order: number; // Order within the scene
+}
+
 export interface MusicalProjectData {
-  version: 3;
+  version: 4;
   enabled: boolean;
   acts: MusicalAct[];
   scenes: MusicalScene[];
   numbers: MusicalNumber[];
   chorusLibrary: ChorusLibraryEntry[];
+  cues: MusicalCue[];
 }
 
 export interface WriterProjectData {

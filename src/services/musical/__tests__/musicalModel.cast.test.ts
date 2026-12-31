@@ -110,7 +110,7 @@ describe('musicalModel cast & number types', () => {
       chorusLibrary: [],
     }, chapters, characters);
 
-    expect(v2?.version).toBe(3);
+    expect(v2?.version).toBe(4);
     expect(v2?.numbers[0].type).toBeNull();
     expect(v2?.numbers[0].cast).toEqual([]);
 
