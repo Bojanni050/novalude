@@ -4738,14 +4738,14 @@ export const EpubProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Musical State & Actions (optional per manuscript; chapters remain the scene source)
   const musical = useMemo(() => {
     if (!book?.writerData?.musical) return null;
-    return reconcileMusicalData(book.writerData.musical, book.chapters);
+    return reconcileMusicalData(book.writerData.musical, book.chapters, book.writerData.characters);
   }, [book]);
 
   // Commit scene reconciliation for every chapter mutation path, including splits and folder deletion.
   useEffect(() => {
     const currentMusical = book?.writerData?.musical;
     if (!book || !currentMusical) return;
-    const reconciled = reconcileMusicalData(currentMusical, book.chapters);
+    const reconciled = reconcileMusicalData(currentMusical, book.chapters, book.writerData?.characters);
     if (reconciled === currentMusical) return;
     setBook(prev => {
       if (!prev || prev.writerData?.musical !== currentMusical) return prev;
@@ -4759,7 +4759,7 @@ export const EpubProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const updateMusicalData = useCallback((data: MusicalProjectData | null) => {
     setBook(prev => {
       if (!prev) return null;
-      const nextMusical = data ? reconcileMusicalData(data, prev.chapters) : undefined;
+      const nextMusical = data ? reconcileMusicalData(data, prev.chapters, prev.writerData?.characters) : undefined;
       if (prev.writerData?.musical === nextMusical) return prev;
       return {
         ...prev,

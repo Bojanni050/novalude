@@ -1,10 +1,13 @@
 import {
+  CharacterProfile,
   ChorusLibraryEntry,
   EpubChapter,
   LyricSection,
   LyricSectionType,
   MusicalAct,
+  MusicalCastMember,
   MusicalNumber,
+  MusicalNumberType,
   MusicalProjectData,
   MusicalScene,
 } from '../../types/project';
@@ -27,13 +30,19 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+const MUSICAL_NUMBER_TYPES: MusicalNumberType[] = ['opening', 'solo', 'duet', 'ensemble', 'reprise', 'finale'];
+
+function isMusicalNumberType(value: unknown): value is MusicalNumberType {
+  return typeof value === 'string' && (MUSICAL_NUMBER_TYPES as string[]).includes(value);
+}
+
 export function createDefaultMusicalData(
   chapters: EpubChapter[],
   actTitle: string = 'Act I'
 ): MusicalProjectData {
   const actId = createId('act');
   return {
-    version: 2,
+    version: 3,
     enabled: true,
     acts: [{ id: actId, title: actTitle.trim() || 'Act I', order: 0 }],
     scenes: byChapterOrder(chapters).map(chapter => ({ id: chapter.id, actId })),
@@ -45,11 +54,13 @@ export function createDefaultMusicalData(
 /**
  * Reconciles optional musical metadata with the manuscript's current chapters.
  * New chapters become unassigned scenes; deleted scenes detach their numbers.
+ * When a characters list is provided, cast links to deleted characters are pruned.
  * Returns the original object when nothing changed to keep renders and saves stable.
  */
 export function reconcileMusicalData(
   data: MusicalProjectData,
-  chapters: EpubChapter[]
+  chapters: EpubChapter[],
+  characters?: CharacterProfile[]
 ): MusicalProjectData {
   const orderedChapters = byChapterOrder(chapters);
   const chapterIds = new Set(orderedChapters.map(chapter => chapter.id));
@@ -74,12 +85,22 @@ export function reconcileMusicalData(
   }
 
   let numbersChanged = false;
+  const characterIds = characters ? new Set(characters.map(character => character.id)) : null;
   const numbers = data.numbers.map(number => {
-    if (number.sceneId !== null && !chapterIds.has(number.sceneId)) {
+    let next = number;
+    if (next.sceneId !== null && !chapterIds.has(next.sceneId)) {
       numbersChanged = true;
-      return { ...number, sceneId: null };
+      next = { ...next, sceneId: null };
     }
-    return number;
+    if (characterIds) {
+      const currentCast = next.cast || [];
+      const cast = currentCast.filter(member => characterIds.has(member.characterId));
+      if (cast.length !== currentCast.length) {
+        numbersChanged = true;
+        next = { ...next, cast };
+      }
+    }
+    return next;
   });
 
   if (!scenesChanged && !numbersChanged) {
@@ -139,7 +160,8 @@ export function assignMusicalScene(
 export function addMusicalNumber(
   data: MusicalProjectData,
   title: string,
-  sceneId: string | null = null
+  sceneId: string | null = null,
+  type: MusicalNumberType | null = null
 ): MusicalProjectData {
   const trimmed = title.trim();
   if (!trimmed) return data;
@@ -148,7 +170,9 @@ export function addMusicalNumber(
     title: trimmed,
     sceneId: sceneId && data.scenes.some(scene => scene.id === sceneId) ? sceneId : null,
     order: nextOrder(data.numbers),
+    type: isMusicalNumberType(type) ? type : null,
     lyrics: [],
+    cast: [],
   };
   return { ...data, numbers: [...data.numbers, number] };
 }
@@ -156,7 +180,7 @@ export function addMusicalNumber(
 export function updateMusicalNumber(
   data: MusicalProjectData,
   numberId: string,
-  updates: Partial<Omit<MusicalNumber, 'id'>>
+  updates: Partial<Omit<MusicalNumber, 'id' | 'lyrics' | 'cast'>>
 ): MusicalProjectData {
   const normalizedUpdates = { ...updates };
   if (
@@ -165,6 +189,9 @@ export function updateMusicalNumber(
     !data.scenes.some(scene => scene.id === normalizedUpdates.sceneId)
   ) {
     normalizedUpdates.sceneId = null;
+  }
+  if (normalizedUpdates.type !== undefined && !isMusicalNumberType(normalizedUpdates.type)) {
+    normalizedUpdates.type = null;
   }
   return {
     ...data,
@@ -181,7 +208,8 @@ export function deleteMusicalNumber(data: MusicalProjectData, numberId: string):
 /** Normalizes untrusted JSON from writer/musical.json and reconciles scene references. */
 export function normalizeMusicalData(
   raw: unknown,
-  chapters: EpubChapter[]
+  chapters: EpubChapter[],
+  characters?: CharacterProfile[]
 ): MusicalProjectData | null {
   const record = asRecord(raw);
   if (!record) return null;
@@ -225,6 +253,7 @@ export function normalizeMusicalData(
 
   const chorusLibrary = parseChorusLibrary(record.chorusLibrary);
   const chorusIds = new Set(chorusLibrary.map(entry => entry.id));
+  const characterIds = characters ? new Set(characters.map(character => character.id)) : undefined;
 
   const numbers: MusicalNumber[] = [];
   const numberIds = new Set<string>();
@@ -239,13 +268,15 @@ export function normalizeMusicalData(
       title: typeof item.title === 'string' ? item.title : `Number ${index + 1}`,
       sceneId: typeof item.sceneId === 'string' ? item.sceneId : null,
       order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : index,
+      type: isMusicalNumberType(item.type) ? item.type : null,
       lyrics: parseLyricSections(item.lyrics, chorusIds),
+      cast: parseCast(item.cast, characterIds),
     });
   });
 
   const normalized: MusicalProjectData = {
     ...record,
-    version: 2,
+    version: 3,
     enabled: record.enabled !== false,
     acts,
     scenes,
@@ -511,5 +542,81 @@ export function unlinkLyricSectionFromChorus(
           }
         : item
     );
+  });
+}
+
+function parseCast(raw: unknown, characterIds?: Set<string>): MusicalCastMember[] {
+  const members: MusicalCastMember[] = [];
+  const seen = new Set<string>();
+  const rawMembers = Array.isArray(raw) ? raw : [];
+  rawMembers.forEach(value => {
+    const item = asRecord(value);
+    if (!item || typeof item.characterId !== 'string' || !item.characterId) return;
+    if (seen.has(item.characterId)) return;
+    if (characterIds && !characterIds.has(item.characterId)) return;
+    seen.add(item.characterId);
+    members.push({
+      characterId: item.characterId,
+      vocalRange: typeof item.vocalRange === 'string' ? item.vocalRange : null,
+      notes: typeof item.notes === 'string' ? item.notes : null,
+    });
+  });
+  return members;
+}
+
+function updateNumberCast(
+  data: MusicalProjectData,
+  numberId: string,
+  update: (cast: MusicalCastMember[]) => MusicalCastMember[] | null
+): MusicalProjectData {
+  const number = data.numbers.find(item => item.id === numberId);
+  if (!number) return data;
+  const nextCast = update(number.cast || []);
+  if (!nextCast) return data;
+  return {
+    ...data,
+    numbers: data.numbers.map(item =>
+      item.id === numberId ? { ...item, cast: nextCast } : item
+    ),
+  };
+}
+
+export function addCastMember(
+  data: MusicalProjectData,
+  numberId: string,
+  characterId: string,
+  vocalRange: string | null = null,
+  notes: string | null = null
+): MusicalProjectData {
+  const trimmedId = characterId.trim();
+  if (!trimmedId) return data;
+  return updateNumberCast(data, numberId, cast => {
+    if (cast.some(member => member.characterId === trimmedId)) return null;
+    return [...cast, { characterId: trimmedId, vocalRange, notes }];
+  });
+}
+
+export function updateCastMember(
+  data: MusicalProjectData,
+  numberId: string,
+  characterId: string,
+  updates: Partial<Omit<MusicalCastMember, 'characterId'>>
+): MusicalProjectData {
+  return updateNumberCast(data, numberId, cast => {
+    if (!cast.some(member => member.characterId === characterId)) return null;
+    return cast.map(member =>
+      member.characterId === characterId ? { ...member, ...updates } : member
+    );
+  });
+}
+
+export function removeCastMember(
+  data: MusicalProjectData,
+  numberId: string,
+  characterId: string
+): MusicalProjectData {
+  return updateNumberCast(data, numberId, cast => {
+    if (!cast.some(member => member.characterId === characterId)) return null;
+    return cast.filter(member => member.characterId !== characterId);
   });
 }

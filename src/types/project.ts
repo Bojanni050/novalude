@@ -288,16 +288,26 @@ export interface ChorusLibraryEntry {
   text: string;
 }
 
+export type MusicalNumberType = 'opening' | 'solo' | 'duet' | 'ensemble' | 'reprise' | 'finale';
+
+export interface MusicalCastMember {
+  characterId: string; // References CharacterProfile.id in writerData.characters
+  vocalRange: string | null;
+  notes: string | null;
+}
+
 export interface MusicalNumber {
   id: string;
   title: string;
   sceneId: string | null; // References MusicalScene.id / EpubChapter.id
   order: number;
+  type: MusicalNumberType | null;
   lyrics: LyricSection[];
+  cast: MusicalCastMember[];
 }
 
 export interface MusicalProjectData {
-  version: 2;
+  version: 3;
   enabled: boolean;
   acts: MusicalAct[];
   scenes: MusicalScene[];

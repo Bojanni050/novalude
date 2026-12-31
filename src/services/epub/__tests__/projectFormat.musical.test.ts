@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { EpubBook, EpubChapter, WriterProjectData } from '../../../types/project';
 import {
+  addCastMember,
   addChorusLibraryEntry,
   addLyricSection,
   addMusicalAct,
@@ -149,7 +150,9 @@ describe('Chronicle musical persistence', () => {
           title: 'Orphaned Song',
           sceneId: 'deleted',
           order: 0,
+          type: null,
           lyrics: [],
+          cast: [],
         }],
       },
     };
@@ -180,7 +183,7 @@ describe('Chronicle musical persistence', () => {
     expect(musicalFile).not.toBeNull();
     const raw = JSON.parse(await musicalFile!.async('string'));
 
-    expect(raw.version).toBe(2);
+    expect(raw.version).toBe(3);
     expect(raw.chorusLibrary).toHaveLength(1);
     expect(parsed.writerData?.musical).toEqual(book.writerData.musical);
     expect(parsed.writerData?.musical?.numbers[0].lyrics[1]).toMatchObject({
@@ -215,9 +218,53 @@ describe('Chronicle musical persistence', () => {
     const v1Buffer = await zip.generateAsync({ type: 'uint8array' });
     const parsed = await parseChronicleProject(v1Buffer, 'v1-project.chronicle');
 
-    expect(parsed.writerData?.musical?.version).toBe(2);
+    expect(parsed.writerData?.musical?.version).toBe(3);
     expect(parsed.writerData?.musical?.chorusLibrary).toEqual([]);
     expect(parsed.writerData?.musical?.numbers[0].lyrics).toEqual([]);
     expect(parsed.writerData?.musical?.numbers[0].title).toBe('Opening');
+  });
+
+  it('round-trips number types and cast links with characters through writer/musical.json', async () => {
+    const book = bookWith({
+      characters: [{ id: 'char-1', name: 'Alice', role: 'Protagonist', traits: [] }],
+    });
+    let musical = createDefaultMusicalData(book.chapters, 'Act I');
+    musical = addMusicalNumber(musical, 'Opening', 'a', 'opening');
+    const numberId = musical.numbers[0].id;
+    musical = addCastMember(musical, numberId, 'char-1', 'Sopraan A3-C6', 'Lead vocal');
+    book.writerData = { ...book.writerData, musical };
+
+    const { blob, parsed } = await roundTrip(book);
+    const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
+    const raw = JSON.parse(await zip.file('writer/musical.json')!.async('string'));
+
+    expect(raw.version).toBe(3);
+    expect(raw.numbers[0].type).toBe('opening');
+    expect(raw.numbers[0].cast).toEqual([
+      { characterId: 'char-1', vocalRange: 'Sopraan A3-C6', notes: 'Lead vocal' },
+    ]);
+    expect(parsed.writerData?.musical).toEqual(book.writerData.musical);
+  });
+
+  it('prunes cast links to deleted characters on load', async () => {
+    const book = bookWith({
+      characters: [{ id: 'char-1', name: 'Alice', role: 'Protagonist', traits: [] }],
+    });
+    let musical = createDefaultMusicalData(book.chapters);
+    musical = addMusicalNumber(musical, 'Duet', 'a', 'duet');
+    const numberId = musical.numbers[0].id;
+    musical = addCastMember(musical, numberId, 'char-1');
+    book.writerData = { ...book.writerData, musical };
+
+    const { blob } = await roundTrip(book);
+    const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
+    // Voeg een verweesde cast-link toe aan het opgeslagen bestand (characters.json kent alleen char-1)
+    const raw = JSON.parse(await zip.file('writer/musical.json')!.async('string'));
+    raw.numbers[0].cast.push({ characterId: 'char-gone', vocalRange: 'Alt', notes: 'Left the show' });
+    zip.file('writer/musical.json', JSON.stringify(raw, null, 2));
+    const buffer = await zip.generateAsync({ type: 'uint8array' });
+    const parsed = await parseChronicleProject(buffer, 'stale-cast.chronicle');
+
+    expect(parsed.writerData?.musical?.numbers[0].cast.map(member => member.characterId)).toEqual(['char-1']);
   });
 });

@@ -164,7 +164,7 @@ export async function saveChronicleProject(book: EpubBook): Promise<Blob> {
   writerFolder?.file('timelines.json', JSON.stringify(writerData.timelines || [], null, 2));
   writerFolder?.file('comments.json', JSON.stringify(writerData.comments || [], null, 2));
   if (writerData.musical) {
-    const musical = reconcileMusicalData(writerData.musical, book.chapters);
+    const musical = reconcileMusicalData(writerData.musical, book.chapters, writerData.characters);
     writerFolder?.file('musical.json', JSON.stringify(musical, null, 2));
   }
   writerFolder?.file(
@@ -568,7 +568,7 @@ export async function parseChronicleProject(
     if (musicalFile) {
       try {
         const rawMusical = JSON.parse(await musicalFile.async('string'));
-        normalizedMusical = normalizeMusicalData(rawMusical, chapters) || undefined;
+        normalizedMusical = normalizeMusicalData(rawMusical, chapters, normalizedChars) || undefined;
       } catch (err) {
         console.warn('Failed to parse writer musical data:', err);
       }

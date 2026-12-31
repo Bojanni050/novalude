@@ -189,7 +189,7 @@ describe('musicalModel lyrics', () => {
       numbers: [{ id: 'n1', title: 'Song', sceneId: 'a', order: 0 }],
     }, chapters);
 
-    expect(v1?.version).toBe(2);
+    expect(v1?.version).toBe(3);
     expect(v1?.chorusLibrary).toEqual([]);
     expect(v1?.numbers[0].lyrics).toEqual([]);
 
