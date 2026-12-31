@@ -1,24 +1,40 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Edit3,
   FileText,
   Layers,
+  Library,
+  Link2,
   ListOrdered,
   Music2,
   Plus,
   Power,
   Trash2,
+  Unlink,
 } from 'lucide-react';
 import { useEpub } from '../../context/EpubContext';
 import { useTranslation } from '../../i18n/I18nContext';
-import { MusicalProjectData } from '../../types/project';
+import { LyricSectionType, MusicalProjectData } from '../../types/project';
 import {
+  addChorusLibraryEntry,
+  addLyricSection,
   addMusicalAct,
   addMusicalNumber,
   assignMusicalScene,
   createDefaultMusicalData,
+  deleteChorusLibraryEntry,
+  deleteLyricSection,
   deleteMusicalAct,
   deleteMusicalNumber,
+  linkLyricSectionToChorus,
+  moveLyricSection,
+  resolveLyricSectionText,
+  setLyricSectionOverride,
+  unlinkLyricSectionFromChorus,
+  updateChorusLibraryEntry,
+  updateLyricSection,
   updateMusicalAct,
   updateMusicalNumber,
 } from '../../services/musical/musicalModel';
@@ -36,6 +52,10 @@ export const MusicalStudio: React.FC = () => {
   const [newActTitle, setNewActTitle] = useState('');
   const [newNumberTitle, setNewNumberTitle] = useState('');
   const [newNumberSceneId, setNewNumberSceneId] = useState('');
+  const [expandedNumberId, setExpandedNumberId] = useState<string | null>(null);
+  const [newSectionType, setNewSectionType] = useState<LyricSectionType>('verse');
+  const [newChorusTitle, setNewChorusTitle] = useState('');
+  const [newChorusText, setNewChorusText] = useState('');
 
   const chapters = useMemo(
     () => [...(book?.chapters || [])].sort((a, b) => a.order - b.order),
@@ -57,6 +77,27 @@ export const MusicalStudio: React.FC = () => {
     () => new Map((musical?.acts || []).map(act => [act.id, act])),
     [musical]
   );
+  const chorusLibrary = useMemo(
+    () => musical?.chorusLibrary || [],
+    [musical]
+  );
+  const chorusUsageById = useMemo(() => {
+    const counts = new Map<string, number>();
+    (musical?.numbers || []).forEach(number => {
+      number.lyrics.forEach(section => {
+        if (section.chorusRefId) {
+          counts.set(section.chorusRefId, (counts.get(section.chorusRefId) || 0) + 1);
+        }
+      });
+    });
+    return counts;
+  }, [musical]);
+  const sectionTypeLabel = (type: LyricSectionType) =>
+    type === 'verse'
+      ? t('musical.verse')
+      : type === 'chorus'
+        ? t('musical.chorus')
+        : t('musical.bridge');
 
   if (!book) return null;
 
@@ -94,6 +135,22 @@ export const MusicalStudio: React.FC = () => {
     if (next !== musical) {
       setNewNumberTitle('');
       setNewNumberSceneId('');
+    }
+  };
+
+  const handleAddSection = (numberId: string) => {
+    if (!musical) return;
+    commit(addLyricSection(musical, numberId, newSectionType));
+  };
+
+  const handleAddChorus = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!musical || !newChorusTitle.trim()) return;
+    const next = addChorusLibraryEntry(musical, newChorusTitle, newChorusText);
+    commit(next);
+    if (next !== musical) {
+      setNewChorusTitle('');
+      setNewChorusText('');
     }
   };
 
@@ -311,6 +368,19 @@ export const MusicalStudio: React.FC = () => {
                       />
                       <button
                         type="button"
+                        className="musical-lyrics-toggle"
+                        aria-label={t('musical.lyrics')}
+                        aria-expanded={expandedNumberId === number.id}
+                        title={t('musical.lyrics')}
+                        onClick={() => setExpandedNumberId(
+                          expandedNumberId === number.id ? null : number.id
+                        )}
+                      >
+                        <FileText size={15} />
+                        <span className="musical-count-badge">{number.lyrics.length}</span>
+                      </button>
+                      <button
+                        type="button"
                         className="musical-icon-button musical-icon-button--danger"
                         aria-label={`${t('common.delete')} ${number.title}`}
                         title={t('common.delete')}
@@ -339,12 +409,286 @@ export const MusicalStudio: React.FC = () => {
                       </select>
                       <span className="musical-act-badge">{act?.title || t('musical.unassigned')}</span>
                     </div>
+                    {expandedNumberId === number.id && (
+                      <div className="musical-lyrics-editor" data-testid={`musical-lyrics-${number.id}`}>
+                        <div className="musical-lyrics-editor__header">
+                          <span className="musical-lyrics-editor__title">{t('musical.lyrics')}</span>
+                          <div className="musical-add-section-form">
+                            <select
+                              className="musical-select"
+                              value={newSectionType}
+                              aria-label={t('musical.sectionType')}
+                              onChange={event => setNewSectionType(event.target.value as LyricSectionType)}
+                            >
+                              <option value="verse">{t('musical.verse')}</option>
+                              <option value="chorus">{t('musical.chorus')}</option>
+                              <option value="bridge">{t('musical.bridge')}</option>
+                            </select>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() => handleAddSection(number.id)}
+                            >
+                              <Plus size={14} />
+                              <span>{t('musical.addSection')}</span>
+                            </button>
+                          </div>
+                        </div>
+                        {number.lyrics.length === 0 ? (
+                          <p className="musical-panel__empty">{t('musical.noSections')}</p>
+                        ) : (
+                          [...number.lyrics]
+                            .sort((a, b) => a.order - b.order)
+                            .map((section, sectionIndex) => {
+                              const linkedEntry = section.chorusRefId
+                                ? chorusLibrary.find(entry => entry.id === section.chorusRefId)
+                                : undefined;
+                              const isLinked = Boolean(section.chorusRefId && linkedEntry);
+                              const hasOverride = isLinked && section.overrideText !== null;
+                              const effectiveText = resolveLyricSectionText(musical, section);
+                              return (
+                                <div
+                                  className="musical-lyric-section"
+                                  key={section.id}
+                                  data-testid={`musical-section-${section.id}`}
+                                >
+                                  <div className="musical-lyric-section__row">
+                                    <span className={`musical-type-badge musical-type-badge--${section.type}`}>
+                                      {sectionTypeLabel(section.type)}
+                                    </span>
+                                    <select
+                                      className="musical-select"
+                                      value={section.type}
+                                      aria-label={t('musical.sectionType')}
+                                      onChange={event => commit(updateLyricSection(
+                                        musical,
+                                        number.id,
+                                        section.id,
+                                        { type: event.target.value as LyricSectionType }
+                                      ))}
+                                    >
+                                      <option value="verse">{t('musical.verse')}</option>
+                                      <option value="chorus">{t('musical.chorus')}</option>
+                                      <option value="bridge">{t('musical.bridge')}</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      className="musical-icon-button"
+                                      aria-label={t('musical.moveSectionUp')}
+                                      title={t('musical.moveSectionUp')}
+                                      onClick={() => commit(moveLyricSection(musical, number.id, section.id, 'up'))}
+                                    >
+                                      <ArrowUp size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="musical-icon-button"
+                                      aria-label={t('musical.moveSectionDown')}
+                                      title={t('musical.moveSectionDown')}
+                                      onClick={() => commit(moveLyricSection(musical, number.id, section.id, 'down'))}
+                                    >
+                                      <ArrowDown size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="musical-icon-button musical-icon-button--danger"
+                                      aria-label={t('common.delete')}
+                                      title={t('common.delete')}
+                                      onClick={() => {
+                                        if (window.confirm(t('musical.deleteSectionConfirm'))) {
+                                          commit(deleteLyricSection(musical, number.id, section.id));
+                                        }
+                                      }}
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </div>
+                                  <textarea
+                                    className="musical-textarea"
+                                    value={effectiveText}
+                                    aria-label={`${t('musical.lyrics')} ${sectionIndex + 1}`}
+                                    onChange={event => {
+                                      if (isLinked) {
+                                        commit(setLyricSectionOverride(
+                                          musical,
+                                          number.id,
+                                          section.id,
+                                          event.target.value
+                                        ));
+                                      } else {
+                                        commit(updateLyricSection(musical, number.id, section.id, {
+                                          text: event.target.value,
+                                        }));
+                                      }
+                                    }}
+                                  />
+                                  {section.type === 'chorus' && (
+                                    <div className="musical-chorus-link-row">
+                                      {isLinked ? (
+                                        <>
+                                          <span className="musical-linked-badge">
+                                            <Link2 size={12} />
+                                            {t('musical.linkedTo', { title: linkedEntry?.title || '' })}
+                                          </span>
+                                          {hasOverride && (
+                                            <>
+                                              <span className="musical-override-badge">
+                                                {t('musical.overrideActive')}
+                                              </span>
+                                              <button
+                                                type="button"
+                                                className="btn btn-sm btn-ghost"
+                                                onClick={() => commit(setLyricSectionOverride(
+                                                  musical,
+                                                  number.id,
+                                                  section.id,
+                                                  null
+                                                ))}
+                                              >
+                                                {t('musical.restoreLibraryText')}
+                                              </button>
+                                            </>
+                                          )}
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-ghost"
+                                            onClick={() => commit(unlinkLyricSectionFromChorus(
+                                              musical,
+                                              number.id,
+                                              section.id
+                                            ))}
+                                          >
+                                            <Unlink size={13} />
+                                            <span>{t('musical.unlinkChorus')}</span>
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <select
+                                          className="musical-select"
+                                          value=""
+                                          aria-label={t('musical.linkToChorus')}
+                                          onChange={event => {
+                                            if (event.target.value) {
+                                              commit(linkLyricSectionToChorus(
+                                                musical,
+                                                number.id,
+                                                section.id,
+                                                event.target.value
+                                              ));
+                                            }
+                                          }}
+                                        >
+                                          <option value="">{t('musical.linkToChorus')}</option>
+                                          {chorusLibrary.map(entry => (
+                                            <option key={entry.id} value={entry.id}>{entry.title}</option>
+                                          ))}
+                                        </select>
+                                      )}
+                                    </div>
+                                  )}
+                                  {isLinked && !hasOverride && (
+                                    <p className="musical-inherit-note">{t('musical.inheritsNote')}</p>
+                                  )}
+                                </div>
+                              );
+                            })
+                        )}
+                      </div>
+                    )}
                   </article>
                 );
               })}
             </div>
           </section>
         </div>
+      )}
+
+      {isEnabled && musical && (
+        <section className="musical-panel musical-library-panel" aria-label={t('musical.chorusLibrary')}>
+          <div className="musical-panel__header">
+            <div className="musical-panel__title">
+              <Library size={17} />
+              <h2>{t('musical.chorusLibrary')}</h2>
+              <span className="musical-count-badge">{chorusLibrary.length}</span>
+            </div>
+          </div>
+          <form className="musical-inline-form" onSubmit={handleAddChorus}>
+            <input
+              className="musical-input"
+              value={newChorusTitle}
+              onChange={event => setNewChorusTitle(event.target.value)}
+              placeholder={t('musical.chorusTitlePlaceholder')}
+              aria-label={t('musical.chorusTitlePlaceholder')}
+            />
+            <input
+              className="musical-input"
+              value={newChorusText}
+              onChange={event => setNewChorusText(event.target.value)}
+              placeholder={t('musical.chorusTextPlaceholder')}
+              aria-label={t('musical.chorusTextPlaceholder')}
+            />
+            <button
+              type="submit"
+              className="btn btn-sm btn-primary"
+              disabled={!newChorusTitle.trim()}
+            >
+              <Plus size={14} />
+              <span>{t('musical.addChorus')}</span>
+            </button>
+          </form>
+          <div className="musical-panel__content">
+            {chorusLibrary.length === 0 ? (
+              <p className="musical-panel__empty">{t('musical.noChoruses')}</p>
+            ) : (
+              <div className="musical-library-list">
+                {chorusLibrary.map(entry => {
+                  const usageCount = chorusUsageById.get(entry.id) || 0;
+                  return (
+                    <article className="musical-chorus-card" key={entry.id} data-testid={`musical-chorus-${entry.id}`}>
+                      <div className="musical-card__row">
+                        <input
+                          className="musical-title-input"
+                          value={entry.title}
+                          aria-label={t('musical.chorusTitleLabel')}
+                          onChange={event => commit(updateChorusLibraryEntry(musical, entry.id, {
+                            title: event.target.value,
+                          }))}
+                        />
+                        <button
+                          type="button"
+                          className="musical-icon-button musical-icon-button--danger"
+                          aria-label={`${t('common.delete')} ${entry.title}`}
+                          title={t('common.delete')}
+                          onClick={() => {
+                            if (window.confirm(t('musical.deleteChorusConfirm'))) {
+                              commit(deleteChorusLibraryEntry(musical, entry.id));
+                            }
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                      <textarea
+                        className="musical-textarea"
+                        value={entry.text}
+                        aria-label={t('musical.chorusTextLabel')}
+                        onChange={event => commit(updateChorusLibraryEntry(musical, entry.id, {
+                          text: event.target.value,
+                        }))}
+                      />
+                      <div className="musical-chorus-card__meta">
+                        {t(
+                          usageCount === 1 ? 'musical.usedInSectionsSingle' : 'musical.usedInSections',
+                          { count: usageCount }
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
       )}
     </div>
   );
