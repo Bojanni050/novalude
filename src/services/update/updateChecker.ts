@@ -1,6 +1,6 @@
 import { isTauri } from '../cloud/webdavClient';
 
-export const CURRENT_VERSION = '1.9.0';
+export const CURRENT_VERSION = '1.10.0';
 export const GUMROAD_DONATE_URL = 'https://pazvanti.gumroad.com/l/Chronicle';
 export const ALTERNATIVETO_URL = 'https://alternativeto.net/software/chronicle--a-better-way-to-write/about/';
 export const PRODUCTHUNT_URL = 'https://www.producthunt.com/products/chronicle-the-all-in-one-novel-studio?launch=chronicle-the-all-in-one-novel-studio';
