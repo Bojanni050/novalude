@@ -89,6 +89,50 @@ describe('musicalModel cues', () => {
     expect(moveCue(moved, 'missing', 'up')).toBe(moved);
   });
 
+  it('appends a cue at the end of the target scene when it changes scene', () => {
+    const chapters = [chapter('a', 0), chapter('b', 1)];
+    let data = createDefaultMusicalData(chapters);
+    data = addCue(data, 'a', 'music', 'A1');
+    data = addCue(data, 'a', 'lighting', 'A2');
+    data = addCue(data, 'b', 'sound', 'B1');
+    data = addCue(data, 'b', 'transition', 'B2');
+    data = addCue(data, null, 'music', 'U1');
+    const [a1, a2, b1, b2, u1] = data.cues.map(cue => cue.id);
+
+    // A1 verhuist naar scène b: achter B1 en B2
+    const moved = updateCue(data, a1, { sceneId: 'b' });
+    const cueA1 = moved.cues.find(cue => cue.id === a1);
+    expect(cueA1?.sceneId).toBe('b');
+    expect(cueA1?.order).toBe(2);
+    const sceneB = moved.cues
+      .filter(cue => cue.sceneId === 'b')
+      .sort((x, y) => x.order - y.order)
+      .map(cue => cue.id);
+    expect(sceneB).toEqual([b1, b2, a1]);
+    // Overgebleven cues in scène a behouden hun order
+    expect(moved.cues.find(cue => cue.id === a2)?.order).toBe(1);
+
+    // Verhuizen naar unassigned: achter U1
+    const unassigned = updateCue(data, b2, { sceneId: null });
+    const cueB2 = unassigned.cues.find(cue => cue.id === b2);
+    expect(cueB2?.sceneId).toBeNull();
+    expect(cueB2?.order).toBe(1);
+    const unassignedIds = unassigned.cues
+      .filter(cue => cue.sceneId === null)
+      .sort((x, y) => x.order - y.order)
+      .map(cue => cue.id);
+    expect(unassignedIds).toEqual([u1, b2]);
+
+    // Zelfde scène of alleen tekst wijzigen: order blijft ongemoeid
+    const sameScene = updateCue(data, a2, { sceneId: 'a', description: 'A2 revised' });
+    expect(sameScene.cues.find(cue => cue.id === a2)?.order).toBe(1);
+    const textOnly = updateCue(data, a1, { description: 'A1 revised' });
+    expect(textOnly.cues.find(cue => cue.id === a1)?.order).toBe(0);
+
+    // Onbekende cue: data ongewijzigd
+    expect(updateCue(data, 'missing', { description: 'x' })).toBe(data);
+  });
+
   it('detaches cues of deleted scenes during reconcile', () => {
     const chapters = [chapter('a', 0), chapter('b', 1)];
     let data = createDefaultMusicalData(chapters);

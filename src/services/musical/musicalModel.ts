@@ -696,6 +696,9 @@ export function updateCue(
   cueId: string,
   updates: Partial<Omit<MusicalCue, 'id'>>
 ): MusicalProjectData {
+  const cues = data.cues || [];
+  const existing = cues.find(cue => cue.id === cueId);
+  if (!existing) return data;
   const normalizedUpdates = { ...updates };
   if (
     normalizedUpdates.sceneId !== undefined &&
@@ -711,9 +714,18 @@ export function updateCue(
   ) {
     normalizedUpdates.category = null;
   }
+  // Bij een scène-wissel achteraan de doelscène plaatsen,
+  // tenzij de aanroeper zelf een order meegeeft.
+  if (
+    normalizedUpdates.sceneId !== undefined &&
+    normalizedUpdates.sceneId !== existing.sceneId &&
+    normalizedUpdates.order === undefined
+  ) {
+    normalizedUpdates.order = nextCueOrder(cues, normalizedUpdates.sceneId);
+  }
   return {
     ...data,
-    cues: (data.cues || []).map(cue =>
+    cues: cues.map(cue =>
       cue.id === cueId ? { ...cue, ...normalizedUpdates } : cue
     ),
   };
