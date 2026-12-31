@@ -145,6 +145,18 @@ function renderNumber(
         children: [new TextRun({ text: labels.sectionLabel(section.type), bold: true })],
       })
     );
+    const sectionCastNames = (section.cast || [])
+      .map(id => characterById.get(id))
+      .filter((name): name is string => Boolean(name));
+    if (sectionCastNames.length > 0) {
+      blocks.push(
+        new Paragraph({
+          children: [
+            new TextRun({ text: `${labels.cast}: ${sectionCastNames.join(', ')}`, italics: true }),
+          ],
+        })
+      );
+    }
     blocks.push(...textParagraphs(resolveLyricSectionText(data, section)));
   });
 }

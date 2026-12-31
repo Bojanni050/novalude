@@ -798,6 +798,10 @@ export const en: TranslationDictionary = {
     exportCast: 'Cast',
     exportSaved: 'Saved as {name}',
     exportFailed: 'Export failed. Please try again.',
+    syllables: 'syllables',
+    syllablesHint: 'Heuristic count: vowel groups per word, silent-e rule applied',
+    sectionCast: 'Section cast',
+    sectionCastHint: 'Empty = the whole number cast sings this section. Check one or more characters to override.',
   },
   castPresence: {
     title: 'Presence Grid',

@@ -12,6 +12,7 @@ import {
   createDefaultMusicalData,
   linkLyricSectionToChorus,
   setLyricSectionOverride,
+  setSectionCast,
 } from '../musicalModel';
 import {
   buildCueSheetDocx,
@@ -73,6 +74,8 @@ function makeSource(): MusicalExportSource {
   const chorusSectionId = data.numbers[0].lyrics[1].id;
   data = linkLyricSectionToChorus(data, openingId, chorusSectionId, chorusId);
   data = addCastMember(data, openingId, 'char-alice', 'Soprano');
+  // Per-section cast: Bob sings the verse, overriding the number cast
+  data = setSectionCast(data, openingId, data.numbers[0].lyrics[0].id, ['char-bob']);
 
   // Unassigned number
   data = addMusicalNumber(data, 'Finale Tune', null, 'finale');
@@ -86,7 +89,10 @@ function makeSource(): MusicalExportSource {
   return {
     title: 'Test Musical',
     chapters,
-    characters: [{ id: 'char-alice', name: 'Alice' }],
+    characters: [
+      { id: 'char-alice', name: 'Alice' },
+      { id: 'char-bob', name: 'Bob' },
+    ],
     data,
     labels,
   };
@@ -137,6 +143,7 @@ describe('musicalExport docx builders', () => {
     expect(xml).toContain('Opening Number');
     expect(xml).toContain('opening');
     expect(xml).toContain('Cast: Alice');
+    expect(xml).toContain('Cast: Bob');
     expect(xml).toContain('Verse line one');
     // Chorus reference resolves to the library text
     expect(xml).toContain('Sing the refrain');
@@ -170,6 +177,7 @@ describe('musicalExport docx builders', () => {
     expect(xml).toContain('Opening Number');
     // Meta line carries the scene title
     expect(xml).toContain('Scene One');
+    expect(xml).toContain('Cast: Bob');
     expect(xml).toContain('Verse line one');
     expect(xml).toContain('Sing the refrain');
     expect(xml).toContain('Finale Tune');

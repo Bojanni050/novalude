@@ -50,7 +50,7 @@ export function createDefaultMusicalData(
 ): MusicalProjectData {
   const actId = createId('act');
   return {
-    version: 4,
+    version: 5,
     enabled: true,
     acts: [{ id: actId, title: actTitle.trim() || 'Act I', order: 0 }],
     scenes: byChapterOrder(chapters).map(chapter => ({ id: chapter.id, actId })),
@@ -107,6 +107,16 @@ export function reconcileMusicalData(
       if (cast.length !== currentCast.length) {
         numbersChanged = true;
         next = { ...next, cast };
+      }
+      const currentLyrics = next.lyrics || [];
+      const lyrics = currentLyrics.map(section => {
+        const current = section.cast || [];
+        const sectionCast = current.filter(id => characterIds.has(id));
+        return sectionCast.length === current.length ? section : { ...section, cast: sectionCast };
+      });
+      if (lyrics.some((section, index) => section !== currentLyrics[index])) {
+        numbersChanged = true;
+        next = { ...next, lyrics };
       }
     }
     return next;
@@ -288,7 +298,7 @@ export function normalizeMusicalData(
       sceneId: typeof item.sceneId === 'string' ? item.sceneId : null,
       order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : index,
       type: isMusicalNumberType(item.type) ? item.type : null,
-      lyrics: parseLyricSections(item.lyrics, chorusIds),
+      lyrics: parseLyricSections(item.lyrics, chorusIds, characterIds),
       cast: parseCast(item.cast, characterIds),
     });
   });
@@ -297,7 +307,7 @@ export function normalizeMusicalData(
 
   const normalized: MusicalProjectData = {
     ...record,
-    version: 4,
+    version: 5,
     enabled: record.enabled !== false,
     acts,
     scenes,
@@ -332,7 +342,11 @@ function parseChorusLibrary(raw: unknown): ChorusLibraryEntry[] {
   return entries;
 }
 
-function parseLyricSections(raw: unknown, chorusIds: Set<string>): LyricSection[] {
+function parseLyricSections(
+  raw: unknown,
+  chorusIds: Set<string>,
+  characterIds?: Set<string>
+): LyricSection[] {
   const sections: LyricSection[] = [];
   const ids = new Set<string>();
   const rawSections = Array.isArray(raw) ? raw : [];
@@ -353,9 +367,26 @@ function parseLyricSections(raw: unknown, chorusIds: Set<string>): LyricSection[
       order: typeof item.order === 'number' && Number.isFinite(item.order) ? item.order : index,
       chorusRefId,
       overrideText: chorusRefId && typeof item.overrideText === 'string' ? item.overrideText : null,
+      cast: parseSectionCast(item.cast, characterIds),
     });
   });
   return sections;
+}
+
+/** Parses a lyric section's cast: unique character IDs, optionally pruned to known characters. */
+function parseSectionCast(raw: unknown, characterIds?: Set<string>): string[] {
+  const cast: string[] = [];
+  const seen = new Set<string>();
+  const rawCast = Array.isArray(raw) ? raw : [];
+  rawCast.forEach(value => {
+    if (typeof value !== 'string') return;
+    const id = value.trim();
+    if (!id || seen.has(id)) return;
+    if (characterIds && !characterIds.has(id)) return;
+    seen.add(id);
+    cast.push(id);
+  });
+  return cast;
 }
 
 /**
@@ -406,6 +437,7 @@ export function addLyricSection(
       order: nextOrder(lyrics),
       chorusRefId: null,
       overrideText: null,
+      cast: [],
     },
   ]);
 }
@@ -543,6 +575,31 @@ export function setLyricSectionOverride(
     const section = lyrics.find(item => item.id === sectionId);
     if (!section || !section.chorusRefId) return null;
     return lyrics.map(item => (item.id === sectionId ? { ...item, overrideText } : item));
+  });
+}
+
+/**
+ * Sets the cast of one lyric section. An empty list means the section inherits
+ * the number's cast (everyone sings); a filled list overrides it.
+ */
+export function setSectionCast(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string,
+  characterIds: string[]
+): MusicalProjectData {
+  const cast: string[] = [];
+  const seen = new Set<string>();
+  characterIds.forEach(value => {
+    const id = value.trim();
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    cast.push(id);
+  });
+  return updateNumberLyrics(data, numberId, lyrics => {
+    const section = lyrics.find(item => item.id === sectionId);
+    if (!section) return null;
+    return lyrics.map(item => (item.id === sectionId ? { ...item, cast } : item));
   });
 }
 

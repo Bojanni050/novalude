@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { CharacterProfile, EpubChapter, MusicalNumberType } from '../../../types/project';
 import {
   addCastMember,
+  addLyricSection,
   addMusicalNumber,
   createDefaultMusicalData,
   normalizeMusicalData,
   reconcileMusicalData,
   removeCastMember,
+  setSectionCast,
   updateCastMember,
   updateMusicalNumber,
 } from '../musicalModel';
@@ -110,7 +112,7 @@ describe('musicalModel cast & number types', () => {
       chorusLibrary: [],
     }, chapters, characters);
 
-    expect(v2?.version).toBe(4);
+    expect(v2?.version).toBe(5);
     expect(v2?.numbers[0].type).toBeNull();
     expect(v2?.numbers[0].cast).toEqual([]);
 
@@ -135,5 +137,70 @@ describe('musicalModel cast & number types', () => {
       { characterId: 'char-1', vocalRange: 'Sopraan', notes: 'Lead' },
       { characterId: 'char-2', vocalRange: null, notes: null },
     ]);
+  });
+
+  it('sets and clears per-section cast with inheritance semantics', () => {
+    const chapters = [chapter('a', 0)];
+    let data = createDefaultMusicalData(chapters);
+    data = addMusicalNumber(data, 'Song', 'a');
+    const numberId = data.numbers[0].id;
+    data = addLyricSection(data, numberId, 'verse', 'First verse');
+    data = addLyricSection(data, numberId, 'chorus', 'Refrain');
+    const [verse, chorus] = data.numbers[0].lyrics;
+
+    // Nieuwe secties starten leeg: ze erven de nummer-cast
+    expect(verse.cast).toEqual([]);
+    expect(chorus.cast).toEqual([]);
+
+    // IDs worden getrimd, gededupliceerd en lege strings genegeerd
+    data = setSectionCast(data, numberId, verse.id, ['char-1', ' char-2 ', 'char-1', '']);
+    expect(data.numbers[0].lyrics[0].cast).toEqual(['char-1', 'char-2']);
+    expect(data.numbers[0].lyrics[1].cast).toEqual([]);
+
+    // Leegmaken = weer erven van de nummer-cast
+    data = setSectionCast(data, numberId, verse.id, []);
+    expect(data.numbers[0].lyrics[0].cast).toEqual([]);
+
+    // Onbekende nummer of sectie: data ongewijzigd
+    expect(setSectionCast(data, 'missing', verse.id, ['char-1'])).toBe(data);
+    expect(setSectionCast(data, numberId, 'missing', ['char-1'])).toBe(data);
+  });
+
+  it('parses and prunes section cast during normalize and reconcile', () => {
+    const chapters = [chapter('a', 0)];
+    const characters = [character('char-1', 'Alice')];
+    const raw = {
+      enabled: true,
+      numbers: [{
+        id: 'n1',
+        title: 'Song',
+        lyrics: [
+          { id: 's1', type: 'verse', text: 'La', order: 0, cast: ['char-1', 'char-gone', 'char-1', 42] },
+          { id: 's2', type: 'chorus', text: 'Ref', order: 1 },
+        ],
+      }],
+    };
+
+    const parsed = normalizeMusicalData(raw, chapters, characters);
+    expect(parsed?.version).toBe(5);
+    expect(parsed?.numbers[0].lyrics[0].cast).toEqual(['char-1']);
+    expect(parsed?.numbers[0].lyrics[1].cast).toEqual([]);
+
+    // Zonder characters-lijst blijven onbekende ids staan
+    const withoutCharacters = normalizeMusicalData(raw, chapters);
+    expect(withoutCharacters?.numbers[0].lyrics[0].cast).toEqual(['char-1', 'char-gone']);
+
+    // Reconcile met characters-lijst snoeit verouderde sectie-cast weg
+    let data = createDefaultMusicalData(chapters);
+    data = addMusicalNumber(data, 'Song', 'a');
+    const numberId = data.numbers[0].id;
+    data = addLyricSection(data, numberId, 'verse', 'La');
+    const sectionId = data.numbers[0].lyrics[0].id;
+    data = setSectionCast(data, numberId, sectionId, ['char-1', 'char-gone']);
+    const pruned = reconcileMusicalData(data, chapters, characters);
+    expect(pruned.numbers[0].lyrics[0].cast).toEqual(['char-1']);
+
+    // Zonder characters-lijst is er niets te snoeien
+    expect(reconcileMusicalData(data, chapters)).toBe(data);
   });
 });

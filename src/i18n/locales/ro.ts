@@ -798,6 +798,10 @@ export const ro: TranslationDictionary = {
     exportCast: 'Distribuție',
     exportSaved: 'Salvat ca {name}',
     exportFailed: 'Export eșuat. Încearcă din nou.',
+    syllables: 'silabe',
+    syllablesHint: 'Numărătoare euristică: grupuri de vocale pe cuvânt, cu regula e-ului final mut',
+    sectionCast: 'Distribuție pe secțiune',
+    sectionCastHint: 'Gol = întreaga distribuție a numărului cântă această secțiune. Bifează unul sau mai multe personaje pentru a suprascrie.',
   },
   castPresence: {
     title: 'Grilă de Prezență',

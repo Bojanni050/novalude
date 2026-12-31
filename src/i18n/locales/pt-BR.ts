@@ -798,6 +798,10 @@ export const ptBR: TranslationDictionary = {
     exportCast: 'Elenco',
     exportSaved: 'Salvo como {name}',
     exportFailed: 'Falha na exportação. Tente novamente.',
+    syllables: 'sílabas',
+    syllablesHint: 'Contagem heurística: grupos de vogais por palavra, com regra do e final mudo',
+    sectionCast: 'Elenco da seção',
+    sectionCastHint: 'Vazio = todo o elenco do número canta esta seção. Marque um ou mais personagens para substituir.',
   },
   castPresence: {
     title: 'Matriz de Presença',

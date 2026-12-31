@@ -798,6 +798,10 @@ export interface TranslationDictionary {
     exportCast: string;
     exportSaved: string;
     exportFailed: string;
+    syllables: string;
+    syllablesHint: string;
+    sectionCast: string;
+    sectionCastHint: string;
   };
   castPresence: {
     title: string;

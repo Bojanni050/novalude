@@ -30,6 +30,7 @@ import {
   MusicalExportSource,
   sanitizeFilename,
 } from '../../services/musical/musicalExport';
+import { syllablesPerLine } from '../../services/musical/syllables';
 import {
   addCastMember,
   addChorusLibraryEntry,
@@ -50,6 +51,7 @@ import {
   removeCastMember,
   resolveLyricSectionText,
   setLyricSectionOverride,
+  setSectionCast,
   unlinkLyricSectionFromChorus,
   updateCastMember,
   updateChorusLibraryEntry,
@@ -85,6 +87,7 @@ export const MusicalStudio: React.FC = () => {
   const [newCueDescription, setNewCueDescription] = useState('');
   const [newCueTime, setNewCueTime] = useState('');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [expandedSectionCastId, setExpandedSectionCastId] = useState<string | null>(null);
 
   const chapters = useMemo(
     () => [...(book?.chapters || [])].sort((a, b) => a.order - b.order),
@@ -178,6 +181,13 @@ export const MusicalStudio: React.FC = () => {
       default:
         return t('musical.untyped');
     }
+  };
+  const syllableSummary = (text: string): string => {
+    const perLine = syllablesPerLine(text);
+    const total = perLine.reduce((sum, count) => sum + count, 0);
+    const nonEmpty = perLine.filter(count => count > 0);
+    if (nonEmpty.length <= 1) return `${total} ${t('musical.syllables')}`;
+    return `${nonEmpty.join(' · ')} = ${total} ${t('musical.syllables')}`;
   };
 
   if (!book) return null;
@@ -810,6 +820,69 @@ export const MusicalStudio: React.FC = () => {
                                       }
                                     }}
                                   />
+                                  <div className="musical-section-meta">
+                                    <span
+                                      className="musical-syllable-count"
+                                      title={t('musical.syllablesHint')}
+                                    >
+                                      {syllableSummary(effectiveText)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-ghost musical-section-cast-button"
+                                      aria-label={t('musical.sectionCast')}
+                                      aria-expanded={expandedSectionCastId === section.id}
+                                      onClick={() => setExpandedSectionCastId(
+                                        expandedSectionCastId === section.id ? null : section.id
+                                      )}
+                                    >
+                                      <Users size={13} />
+                                      <span>{t('musical.sectionCast')}</span>
+                                      {section.cast.length > 0 && (
+                                        <span className="musical-count-badge">{section.cast.length}</span>
+                                      )}
+                                    </button>
+                                    {section.cast.length > 0 && (
+                                      <span className="musical-section-cast-names">
+                                        {section.cast
+                                          .map(id => characterById.get(id)?.name || id)
+                                          .join(', ')}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {expandedSectionCastId === section.id && (
+                                    <div className="musical-section-cast-panel">
+                                      <p className="musical-inherit-note">{t('musical.sectionCastHint')}</p>
+                                      <div className="musical-section-cast-options">
+                                        {characters.map(character => {
+                                          const checked = section.cast.includes(character.id);
+                                          return (
+                                            <label
+                                              className="musical-section-cast-option"
+                                              key={character.id}
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={() => {
+                                                  const next = checked
+                                                    ? section.cast.filter(id => id !== character.id)
+                                                    : [...section.cast, character.id];
+                                                  commit(setSectionCast(
+                                                    musical,
+                                                    number.id,
+                                                    section.id,
+                                                    next
+                                                  ));
+                                                }}
+                                              />
+                                              <span>{character.name}</span>
+                                            </label>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
                                   {section.type === 'chorus' && (
                                     <div className="musical-chorus-link-row">
                                       {isLinked ? (

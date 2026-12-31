@@ -280,6 +280,7 @@ export interface LyricSection {
   order: number;
   chorusRefId: string | null; // References ChorusLibraryEntry.id; only valid for type 'chorus'
   overrideText: string | null; // Per-section override; null = inherit the library text
+  cast: string[]; // Character IDs singing this section; empty = inherit the number's cast
 }
 
 export interface ChorusLibraryEntry {
@@ -318,7 +319,7 @@ export interface MusicalCue {
 }
 
 export interface MusicalProjectData {
-  version: 4;
+  version: 5;
   enabled: boolean;
   acts: MusicalAct[];
   scenes: MusicalScene[];
