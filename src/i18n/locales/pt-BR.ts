@@ -802,6 +802,12 @@ export const ptBR: TranslationDictionary = {
     syllablesHint: 'Contagem heurística: grupos de vogais por palavra, com regra do e final mudo',
     sectionCast: 'Elenco da seção',
     sectionCastHint: 'Vazio = todo o elenco do número canta esta seção. Marque um ou mais personagens para substituir.',
+    audioAttach: 'Adicionar áudio',
+    audioPlay: 'Reproduzir áudio',
+    audioPause: 'Pausar áudio',
+    audioRemove: 'Remover áudio',
+    audioTooLarge: 'Arquivo de áudio muito grande (máx {max} MB).',
+    audioLoadFailed: 'Não foi possível ler o arquivo de áudio.',
   },
   castPresence: {
     title: 'Matriz de Presença',

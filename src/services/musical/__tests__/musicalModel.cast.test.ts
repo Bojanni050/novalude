@@ -112,7 +112,7 @@ describe('musicalModel cast & number types', () => {
       chorusLibrary: [],
     }, chapters, characters);
 
-    expect(v2?.version).toBe(5);
+    expect(v2?.version).toBe(6);
     expect(v2?.numbers[0].type).toBeNull();
     expect(v2?.numbers[0].cast).toEqual([]);
 
@@ -182,7 +182,7 @@ describe('musicalModel cast & number types', () => {
     };
 
     const parsed = normalizeMusicalData(raw, chapters, characters);
-    expect(parsed?.version).toBe(5);
+    expect(parsed?.version).toBe(6);
     expect(parsed?.numbers[0].lyrics[0].cast).toEqual(['char-1']);
     expect(parsed?.numbers[0].lyrics[1].cast).toEqual([]);
 

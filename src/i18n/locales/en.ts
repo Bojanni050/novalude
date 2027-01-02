@@ -802,6 +802,12 @@ export const en: TranslationDictionary = {
     syllablesHint: 'Heuristic count: vowel groups per word, silent-e rule applied',
     sectionCast: 'Section cast',
     sectionCastHint: 'Empty = the whole number cast sings this section. Check one or more characters to override.',
+    audioAttach: 'Add audio',
+    audioPlay: 'Play audio',
+    audioPause: 'Pause audio',
+    audioRemove: 'Remove audio',
+    audioTooLarge: 'Audio file is too large (max {max} MB).',
+    audioLoadFailed: 'Could not read the audio file.',
   },
   castPresence: {
     title: 'Presence Grid',

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -12,16 +12,20 @@ import {
   List,
   ListOrdered,
   Music2,
+  Paperclip,
+  Pause,
+  Play,
   Plus,
   Power,
   Trash2,
   Unlink,
   Users,
+  X,
 } from 'lucide-react';
 import { useEpub } from '../../context/EpubContext';
 import { useTranslation } from '../../i18n/I18nContext';
 import { saveFileWithDialog } from '../../services/native/tauriFs';
-import { LyricSectionType, MusicalCue, MusicalCueCategory, MusicalNumberType, MusicalProjectData } from '../../types/project';
+import { LyricSection, LyricSectionType, MusicalCue, MusicalCueCategory, MusicalNumberType, MusicalProjectData } from '../../types/project';
 import {
   buildCueSheetDocx,
   buildLibrettoDocx,
@@ -32,6 +36,7 @@ import {
 } from '../../services/musical/musicalExport';
 import { syllablesPerLine } from '../../services/musical/syllables';
 import {
+  MAX_AUDIO_FILE_BYTES,
   addCastMember,
   addChorusLibraryEntry,
   addCue,
@@ -51,6 +56,7 @@ import {
   removeCastMember,
   resolveLyricSectionText,
   setLyricSectionOverride,
+  setSectionAudio,
   setSectionCast,
   unlinkLyricSectionFromChorus,
   updateCastMember,
@@ -88,6 +94,14 @@ export const MusicalStudio: React.FC = () => {
   const [newCueTime, setNewCueTime] = useState('');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [expandedSectionCastId, setExpandedSectionCastId] = useState<string | null>(null);
+  const [playingSectionId, setPlayingSectionId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+    };
+  }, []);
 
   const chapters = useMemo(
     () => [...(book?.chapters || [])].sort((a, b) => a.order - b.order),
@@ -388,6 +402,48 @@ export const MusicalStudio: React.FC = () => {
       console.error('Musical export failed', error);
       setExportStatus(t('musical.exportFailed'));
     }
+  };
+
+  const toggleSectionAudio = (section: LyricSection) => {
+    if (!section.audio) return;
+    if (playingSectionId === section.id) {
+      audioRef.current?.pause();
+      setPlayingSectionId(null);
+      return;
+    }
+    audioRef.current?.pause();
+    const audio = new Audio(section.audio.dataUrl);
+    audioRef.current = audio;
+    audio.onended = () => setPlayingSectionId(null);
+    audio.onerror = () => setPlayingSectionId(null);
+    setPlayingSectionId(section.id);
+    void audio.play().catch(() => setPlayingSectionId(null));
+  };
+
+  const handleAudioFile = (
+    event: React.ChangeEvent<HTMLInputElement>,
+    numberId: string,
+    sectionId: string
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !musical) return;
+    if (file.size > MAX_AUDIO_FILE_BYTES) {
+      setExportStatus(t('musical.audioTooLarge', { max: String(Math.round(MAX_AUDIO_FILE_BYTES / (1024 * 1024))) }));
+      window.setTimeout(() => setExportStatus(null), 8000);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        commit(setSectionAudio(musical, numberId, sectionId, { name: file.name, dataUrl: reader.result }));
+      }
+    };
+    reader.onerror = () => {
+      setExportStatus(t('musical.audioLoadFailed'));
+      window.setTimeout(() => setExportStatus(null), 8000);
+    };
+    reader.readAsDataURL(file);
   };
 
   const isEnabled = Boolean(musical?.enabled);
@@ -850,6 +906,52 @@ export const MusicalStudio: React.FC = () => {
                                       </span>
                                     )}
                                   </div>
+                                  {section.audio ? (
+                                    <div className="musical-section-meta">
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-ghost musical-section-cast-button"
+                                        aria-label={playingSectionId === section.id ? t('musical.audioPause') : t('musical.audioPlay')}
+                                        title={section.audio.name}
+                                        onClick={() => toggleSectionAudio(section)}
+                                      >
+                                        {playingSectionId === section.id ? <Pause size={13} /> : <Play size={13} />}
+                                        <span className="musical-audio-name">{section.audio.name}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="musical-icon-button musical-icon-button--danger"
+                                        aria-label={t('musical.audioRemove')}
+                                        title={t('musical.audioRemove')}
+                                        onClick={() => {
+                                          if (playingSectionId === section.id) {
+                                            audioRef.current?.pause();
+                                            setPlayingSectionId(null);
+                                          }
+                                          commit(setSectionAudio(musical, number.id, section.id, null));
+                                        }}
+                                      >
+                                        <X size={13} />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="musical-section-meta">
+                                      <label
+                                        className="btn btn-sm btn-ghost musical-section-cast-button"
+                                        title={t('musical.audioAttach')}
+                                      >
+                                        <Paperclip size={13} />
+                                        <span>{t('musical.audioAttach')}</span>
+                                        <input
+                                          type="file"
+                                          accept="audio/*"
+                                          style={{ display: 'none' }}
+                                          data-testid={`audio-input-${section.id}`}
+                                          onChange={event => handleAudioFile(event, number.id, section.id)}
+                                        />
+                                      </label>
+                                    </div>
+                                  )}
                                   {expandedSectionCastId === section.id && (
                                     <div className="musical-section-cast-panel">
                                       <p className="musical-inherit-note">{t('musical.sectionCastHint')}</p>

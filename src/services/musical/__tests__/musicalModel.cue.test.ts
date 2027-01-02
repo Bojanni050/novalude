@@ -159,7 +159,7 @@ describe('musicalModel cues', () => {
       chorusLibrary: [],
     }, chapters);
 
-    expect(v3?.version).toBe(5);
+    expect(v3?.version).toBe(6);
     expect(v3?.cues).toEqual([]);
 
     const dirty = normalizeMusicalData({

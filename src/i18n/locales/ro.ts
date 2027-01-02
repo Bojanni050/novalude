@@ -802,6 +802,12 @@ export const ro: TranslationDictionary = {
     syllablesHint: 'Numărătoare euristică: grupuri de vocale pe cuvânt, cu regula e-ului final mut',
     sectionCast: 'Distribuție pe secțiune',
     sectionCastHint: 'Gol = întreaga distribuție a numărului cântă această secțiune. Bifează unul sau mai multe personaje pentru a suprascrie.',
+    audioAttach: 'Adaugă audio',
+    audioPlay: 'Redă audio',
+    audioPause: 'Pauză audio',
+    audioRemove: 'Elimină audio',
+    audioTooLarge: 'Fișierul audio este prea mare (max {max} MB).',
+    audioLoadFailed: 'Fișierul audio nu a putut fi citit.',
   },
   castPresence: {
     title: 'Grilă de Prezență',

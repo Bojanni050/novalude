@@ -273,6 +273,11 @@ export interface MusicalScene {
 
 export type LyricSectionType = 'verse' | 'chorus' | 'bridge';
 
+export interface LyricSectionAudio {
+  name: string; // Original file name, shown in the UI
+  dataUrl: string; // data:audio/...;base64,... — embedded so the project file stays self-contained
+}
+
 export interface LyricSection {
   id: string;
   type: LyricSectionType;
@@ -281,6 +286,7 @@ export interface LyricSection {
   chorusRefId: string | null; // References ChorusLibraryEntry.id; only valid for type 'chorus'
   overrideText: string | null; // Per-section override; null = inherit the library text
   cast: string[]; // Character IDs singing this section; empty = inherit the number's cast
+  audio: LyricSectionAudio | null; // Optional attached audio (demo recording, backing track)
 }
 
 export interface ChorusLibraryEntry {
@@ -319,7 +325,7 @@ export interface MusicalCue {
 }
 
 export interface MusicalProjectData {
-  version: 5;
+  version: 6;
   enabled: boolean;
   acts: MusicalAct[];
   scenes: MusicalScene[];

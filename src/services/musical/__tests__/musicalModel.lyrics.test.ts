@@ -8,10 +8,12 @@ import {
   deleteChorusLibraryEntry,
   deleteLyricSection,
   linkLyricSectionToChorus,
+  MAX_AUDIO_DATA_URL_LENGTH,
   moveLyricSection,
   normalizeMusicalData,
   resolveLyricSectionText,
   setLyricSectionOverride,
+  setSectionAudio,
   unlinkLyricSectionFromChorus,
   updateChorusLibraryEntry,
   updateLyricSection,
@@ -189,7 +191,7 @@ describe('musicalModel lyrics', () => {
       numbers: [{ id: 'n1', title: 'Song', sceneId: 'a', order: 0 }],
     }, chapters);
 
-    expect(v1?.version).toBe(5);
+    expect(v1?.version).toBe(6);
     expect(v1?.chorusLibrary).toEqual([]);
     expect(v1?.numbers[0].lyrics).toEqual([]);
 
@@ -219,5 +221,69 @@ describe('musicalModel lyrics', () => {
     expect(lyrics[1]).toMatchObject({ type: 'verse', chorusRefId: null, overrideText: null });
     expect(lyrics[2]).toMatchObject({ type: 'verse', text: '', chorusRefId: null });
     expect(lyrics[3]).toMatchObject({ type: 'chorus', chorusRefId: null, overrideText: null });
+  });
+
+  it('attaches, replaces and removes section audio with validation', () => {
+    const chapters = [chapter('a', 0)];
+    let data = createDefaultMusicalData(chapters);
+    data = addMusicalNumber(data, 'Song', 'a');
+    const numberId = data.numbers[0].id;
+    data = addLyricSection(data, numberId, 'verse', 'La la la');
+    const sectionId = data.numbers[0].lyrics[0].id;
+
+    // Nieuwe secties hebben geen audio
+    expect(data.numbers[0].lyrics[0].audio).toBeNull();
+
+    const clip = { name: '  demo.mp3  ', dataUrl: 'data:audio/mpeg;base64,QUJD' };
+    data = setSectionAudio(data, numberId, sectionId, clip);
+    expect(data.numbers[0].lyrics[0].audio).toEqual({ name: 'demo.mp3', dataUrl: 'data:audio/mpeg;base64,QUJD' });
+
+    // Vervangen en verwijderen
+    data = setSectionAudio(data, numberId, sectionId, { name: 'take2.wav', dataUrl: 'data:audio/wav;base64,REVG' });
+    expect(data.numbers[0].lyrics[0].audio?.name).toBe('take2.wav');
+    data = setSectionAudio(data, numberId, sectionId, null);
+    expect(data.numbers[0].lyrics[0].audio).toBeNull();
+
+    // Ongeldige data-URLs worden geweigerd
+    expect(setSectionAudio(data, numberId, sectionId, { name: 'x.mp3', dataUrl: 'https://evil.example/x.mp3' })).toBe(data);
+    expect(setSectionAudio(data, numberId, sectionId, { name: 'x.mp3', dataUrl: 'data:audio/mpeg,QUJD' })).toBe(data);
+    expect(setSectionAudio(data, numberId, sectionId, { name: '', dataUrl: 'data:audio/mpeg;base64,QUJD' })).toBe(data);
+
+    // Te grote data-URL wordt geweigerd
+    const oversized = 'data:audio/mpeg;base64,' + 'A'.repeat(MAX_AUDIO_DATA_URL_LENGTH);
+    expect(setSectionAudio(data, numberId, sectionId, { name: 'big.mp3', dataUrl: oversized })).toBe(data);
+
+    // Onbekende nummer of sectie: ongewijzigd
+    expect(setSectionAudio(data, 'missing', sectionId, clip)).toBe(data);
+    expect(setSectionAudio(data, numberId, 'missing', clip)).toBe(data);
+  });
+
+  it('parses section audio during normalize and rejects malformed clips', () => {
+    const chapters = [chapter('a', 0)];
+    const raw = {
+      enabled: true,
+      numbers: [{
+        id: 'n1',
+        title: 'Song',
+        lyrics: [
+          { id: 's1', type: 'verse', text: 'La', order: 0, audio: { name: 'demo.mp3', dataUrl: 'data:audio/mpeg;base64,QUJD' } },
+          { id: 's2', type: 'verse', text: 'Le', order: 1, audio: { name: 'bad.mp3', dataUrl: 'https://example.com/x.mp3' } },
+          { id: 's3', type: 'chorus', text: 'Ref', order: 2, audio: { name: 'big.mp3', dataUrl: 'data:audio/mpeg;base64,' + 'A'.repeat(MAX_AUDIO_DATA_URL_LENGTH) } },
+          { id: 's4', type: 'bridge', text: 'Br', order: 3, audio: 'not-an-object' },
+        ],
+      }],
+    };
+
+    const parsed = normalizeMusicalData(raw, chapters);
+    expect(parsed?.version).toBe(6);
+    const lyrics = parsed?.numbers[0].lyrics ?? [];
+    expect(lyrics[0].audio).toEqual({ name: 'demo.mp3', dataUrl: 'data:audio/mpeg;base64,QUJD' });
+    expect(lyrics[1].audio).toBeNull();
+    expect(lyrics[2].audio).toBeNull();
+    expect(lyrics[3].audio).toBeNull();
+
+    // Round-trip: geserialiseerde audio overleeft een normalize-cyclus
+    const roundTripped = normalizeMusicalData(JSON.parse(JSON.stringify(parsed)), chapters);
+    expect(roundTripped?.numbers[0].lyrics[0].audio).toEqual({ name: 'demo.mp3', dataUrl: 'data:audio/mpeg;base64,QUJD' });
   });
 });

@@ -184,7 +184,7 @@ describe('Chronicle musical persistence', () => {
     expect(musicalFile).not.toBeNull();
     const raw = JSON.parse(await musicalFile!.async('string'));
 
-    expect(raw.version).toBe(5);
+    expect(raw.version).toBe(6);
     expect(raw.chorusLibrary).toHaveLength(1);
     expect(parsed.writerData?.musical).toEqual(book.writerData.musical);
     expect(parsed.writerData?.musical?.numbers[0].lyrics[1]).toMatchObject({
@@ -219,7 +219,7 @@ describe('Chronicle musical persistence', () => {
     const v1Buffer = await zip.generateAsync({ type: 'uint8array' });
     const parsed = await parseChronicleProject(v1Buffer, 'v1-project.chronicle');
 
-    expect(parsed.writerData?.musical?.version).toBe(5);
+    expect(parsed.writerData?.musical?.version).toBe(6);
     expect(parsed.writerData?.musical?.chorusLibrary).toEqual([]);
     expect(parsed.writerData?.musical?.numbers[0].lyrics).toEqual([]);
     expect(parsed.writerData?.musical?.numbers[0].title).toBe('Opening');
@@ -239,7 +239,7 @@ describe('Chronicle musical persistence', () => {
     const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
     const raw = JSON.parse(await zip.file('writer/musical.json')!.async('string'));
 
-    expect(raw.version).toBe(5);
+    expect(raw.version).toBe(6);
     expect(raw.numbers[0].type).toBe('opening');
     expect(raw.numbers[0].cast).toEqual([
       { characterId: 'char-1', vocalRange: 'Sopraan A3-C6', notes: 'Lead vocal' },
@@ -280,7 +280,7 @@ describe('Chronicle musical persistence', () => {
     const zip = await JSZip.loadAsync(await blobToArrayBuffer(blob));
     const raw = JSON.parse(await zip.file('writer/musical.json')!.async('string'));
 
-    expect(raw.version).toBe(5);
+    expect(raw.version).toBe(6);
     expect(raw.cues).toHaveLength(2);
     expect(parsed.writerData?.musical).toEqual(book.writerData.musical);
     expect(parsed.writerData?.musical?.cues[0]).toMatchObject({

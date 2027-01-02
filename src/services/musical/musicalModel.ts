@@ -3,6 +3,7 @@ import {
   ChorusLibraryEntry,
   EpubChapter,
   LyricSection,
+  LyricSectionAudio,
   LyricSectionType,
   MusicalAct,
   MusicalCastMember,
@@ -13,6 +14,11 @@ import {
   MusicalProjectData,
   MusicalScene,
 } from '../../types/project';
+
+/** Max attached audio file size (10 MB); base64 inflates this by ~33% in musical.json. */
+export const MAX_AUDIO_FILE_BYTES = 10 * 1024 * 1024;
+/** Max accepted data-URL length, matching MAX_AUDIO_FILE_BYTES after base64 encoding. */
+export const MAX_AUDIO_DATA_URL_LENGTH = Math.ceil((MAX_AUDIO_FILE_BYTES * 4) / 3) + 1024;
 
 function createId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -50,7 +56,7 @@ export function createDefaultMusicalData(
 ): MusicalProjectData {
   const actId = createId('act');
   return {
-    version: 5,
+    version: 6,
     enabled: true,
     acts: [{ id: actId, title: actTitle.trim() || 'Act I', order: 0 }],
     scenes: byChapterOrder(chapters).map(chapter => ({ id: chapter.id, actId })),
@@ -307,7 +313,7 @@ export function normalizeMusicalData(
 
   const normalized: MusicalProjectData = {
     ...record,
-    version: 5,
+    version: 6,
     enabled: record.enabled !== false,
     acts,
     scenes,
@@ -368,9 +374,22 @@ function parseLyricSections(
       chorusRefId,
       overrideText: chorusRefId && typeof item.overrideText === 'string' ? item.overrideText : null,
       cast: parseSectionCast(item.cast, characterIds),
+      audio: parseSectionAudio(item.audio),
     });
   });
   return sections;
+}
+
+/** Parses an attached audio clip; rejects malformed or oversized data URLs. */
+function parseSectionAudio(raw: unknown): LyricSectionAudio | null {
+  const item = asRecord(raw);
+  if (!item) return null;
+  const name = typeof item.name === 'string' ? item.name.trim() : '';
+  const dataUrl = typeof item.dataUrl === 'string' ? item.dataUrl : '';
+  if (!name || !dataUrl) return null;
+  if (!dataUrl.startsWith('data:') || !dataUrl.includes(';base64,')) return null;
+  if (dataUrl.length > MAX_AUDIO_DATA_URL_LENGTH) return null;
+  return { name, dataUrl };
 }
 
 /** Parses a lyric section's cast: unique character IDs, optionally pruned to known characters. */
@@ -438,6 +457,7 @@ export function addLyricSection(
       chorusRefId: null,
       overrideText: null,
       cast: [],
+      audio: null,
     },
   ]);
 }
@@ -600,6 +620,31 @@ export function setSectionCast(
     const section = lyrics.find(item => item.id === sectionId);
     if (!section) return null;
     return lyrics.map(item => (item.id === sectionId ? { ...item, cast } : item));
+  });
+}
+
+/**
+ * Attaches (or with null, removes) an audio clip on one lyric section.
+ * Invalid or oversized data URLs are rejected and leave the data unchanged.
+ */
+export function setSectionAudio(
+  data: MusicalProjectData,
+  numberId: string,
+  sectionId: string,
+  audio: LyricSectionAudio | null
+): MusicalProjectData {
+  let normalized: LyricSectionAudio | null = null;
+  if (audio !== null) {
+    const name = audio.name.trim();
+    const dataUrl = audio.dataUrl;
+    if (!name || !dataUrl.startsWith('data:') || !dataUrl.includes(';base64,')) return data;
+    if (dataUrl.length > MAX_AUDIO_DATA_URL_LENGTH) return data;
+    normalized = { name, dataUrl };
+  }
+  return updateNumberLyrics(data, numberId, lyrics => {
+    const section = lyrics.find(item => item.id === sectionId);
+    if (!section) return null;
+    return lyrics.map(item => (item.id === sectionId ? { ...item, audio: normalized } : item));
   });
 }
 

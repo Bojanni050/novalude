@@ -802,6 +802,12 @@ export interface TranslationDictionary {
     syllablesHint: string;
     sectionCast: string;
     sectionCastHint: string;
+    audioAttach: string;
+    audioPlay: string;
+    audioPause: string;
+    audioRemove: string;
+    audioTooLarge: string;
+    audioLoadFailed: string;
   };
   castPresence: {
     title: string;
