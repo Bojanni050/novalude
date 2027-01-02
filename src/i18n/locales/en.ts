@@ -808,6 +808,7 @@ export const en: TranslationDictionary = {
     audioRemove: 'Remove audio',
     audioTooLarge: 'Audio file is too large (max {max} MB).',
     audioLoadFailed: 'Could not read the audio file.',
+    exportFormat: 'Export format',
   },
   castPresence: {
     title: 'Presence Grid',

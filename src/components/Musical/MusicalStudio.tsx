@@ -28,8 +28,11 @@ import { saveFileWithDialog } from '../../services/native/tauriFs';
 import { LyricSection, LyricSectionType, MusicalCue, MusicalCueCategory, MusicalNumberType, MusicalProjectData } from '../../types/project';
 import {
   buildCueSheetDocx,
+  buildCueSheetMarkdown,
   buildLibrettoDocx,
+  buildLibrettoMarkdown,
   buildLyricsDocx,
+  buildLyricsMarkdown,
   MusicalExportLabels,
   MusicalExportSource,
   sanitizeFilename,
@@ -93,6 +96,7 @@ export const MusicalStudio: React.FC = () => {
   const [newCueDescription, setNewCueDescription] = useState('');
   const [newCueTime, setNewCueTime] = useState('');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportFormat, setExportFormat] = useState<'docx' | 'md'>('docx');
   const [expandedSectionCastId, setExpandedSectionCastId] = useState<string | null>(null);
   const [playingSectionId, setPlayingSectionId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -376,23 +380,23 @@ export const MusicalStudio: React.FC = () => {
       data: musical,
       labels,
     };
-    const builders = {
-      libretto: buildLibrettoDocx,
-      lyrics: buildLyricsDocx,
-      cueSheet: buildCueSheetDocx,
-    };
     const suffixes = { libretto: 'libretto', lyrics: 'lyrics', cueSheet: 'cue-sheet' };
-    const filename = `${sanitizeFilename(book.metadata.title)}-${suffixes[kind]}.docx`;
+    const isMarkdown = exportFormat === 'md';
+    const filename = `${sanitizeFilename(book.metadata.title)}-${suffixes[kind]}.${isMarkdown ? 'md' : 'docx'}`;
     try {
-      const blob = await builders[kind](source);
+      const content = isMarkdown
+        ? { libretto: buildLibrettoMarkdown, lyrics: buildLyricsMarkdown, cueSheet: buildCueSheetMarkdown }[kind](source)
+        : await { libretto: buildLibrettoDocx, lyrics: buildLyricsDocx, cueSheet: buildCueSheetDocx }[kind](source);
       const result = await saveFileWithDialog(
         filename,
-        {
-          name: 'Word document',
-          extensions: ['docx'],
-          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        },
-        blob
+        isMarkdown
+          ? { name: 'Markdown', extensions: ['md'], mimeType: 'text/markdown' }
+          : {
+              name: 'Word document',
+              extensions: ['docx'],
+              mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            },
+        content
       );
       if (result.saved) {
         setExportStatus(t('musical.exportSaved', { name: result.fileName || filename }));
@@ -460,6 +464,28 @@ export const MusicalStudio: React.FC = () => {
         </div>
         {isEnabled && musical && (
           <div className="musical-studio__actions">
+            <div
+              className="musical-view-toggle musical-format-toggle"
+              role="group"
+              aria-label={t('musical.exportFormat')}
+            >
+              <button
+                type="button"
+                className={exportFormat === 'docx' ? 'active' : ''}
+                aria-pressed={exportFormat === 'docx'}
+                onClick={() => setExportFormat('docx')}
+              >
+                DOCX
+              </button>
+              <button
+                type="button"
+                className={exportFormat === 'md' ? 'active' : ''}
+                aria-pressed={exportFormat === 'md'}
+                onClick={() => setExportFormat('md')}
+              >
+                MD
+              </button>
+            </div>
             <div className="musical-export-group" role="group" aria-label={t('musical.exports')}>
               <button
                 type="button"

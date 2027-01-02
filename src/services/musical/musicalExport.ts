@@ -294,3 +294,147 @@ export async function buildCueSheetDocx(source: MusicalExportSource): Promise<Bl
     new Document({ sections: [{ children: blocks }] })
   );
 }
+
+/* ---- Markdown builders (same content as the DOCX exports) ---- */
+
+/** Lyrics keep their line breaks via Markdown hard breaks (two trailing spaces). */
+function mdTextLines(text: string): string {
+  return text
+    .split('\n')
+    .map(line => line.trimEnd())
+    .join('  \n');
+}
+
+/** Escapes a table cell: pipes would break the table, newlines would break the row. */
+function mdCell(text: string): string {
+  return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+}
+
+function renderNumberMarkdown(
+  lines: string[],
+  source: MusicalExportSource,
+  number: MusicalNumber,
+  headingLevel: number,
+  sceneTitle: string | null
+): void {
+  const { data, labels, characters } = source;
+  lines.push(`${'#'.repeat(headingLevel)} ${number.title}`, '');
+
+  const meta: string[] = [];
+  if (sceneTitle) meta.push(sceneTitle);
+  if (number.type) meta.push(labels.numberTypeLabel(number.type));
+  const characterById = new Map(characters.map(character => [character.id, character.name]));
+  const castNames = number.cast
+    .map(member => characterById.get(member.characterId))
+    .filter((name): name is string => Boolean(name));
+  if (castNames.length > 0) meta.push(`${labels.cast}: ${castNames.join(', ')}`);
+  if (meta.length > 0) lines.push(`*${meta.join(' · ')}*`, '');
+
+  number.lyrics.forEach(section => {
+    lines.push(`**${labels.sectionLabel(section.type)}**`, '');
+    const sectionCastNames = (section.cast || [])
+      .map(id => characterById.get(id))
+      .filter((name): name is string => Boolean(name));
+    if (sectionCastNames.length > 0) {
+      lines.push(`*${labels.cast}: ${sectionCastNames.join(', ')}*`, '');
+    }
+    const text = resolveLyricSectionText(data, section).trim();
+    if (text) lines.push(mdTextLines(text), '');
+  });
+}
+
+function finishMarkdown(lines: string[]): string {
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+/** Libretto as Markdown: acts, scenes with prose, numbers with resolved lyrics. */
+export function buildLibrettoMarkdown(source: MusicalExportSource): string {
+  const { title, chapters, data, labels } = source;
+  const lines: string[] = [`# ${title}`, '', `*${labels.libretto}*`, ''];
+  const sortedChapters = [...chapters].sort((a, b) => a.order - b.order);
+  const sceneById = new Map((data.scenes || []).map(scene => [scene.id, scene]));
+  const chapterById = new Map(sortedChapters.map(chapter => [chapter.id, chapter]));
+  const byScene = numbersByScene(data);
+  const acts = [...(data.acts || [])].sort((a, b) => a.order - b.order);
+
+  const renderScene = (chapterId: string) => {
+    const chapter = chapterById.get(chapterId);
+    if (!chapter) return;
+    lines.push(`### ${chapter.title}`, '');
+    const prose = htmlToPlainText(chapter.content);
+    if (prose) lines.push(prose, '');
+    (byScene.get(chapterId) || []).forEach(number =>
+      renderNumberMarkdown(lines, source, number, 4, null)
+    );
+  };
+
+  acts.forEach(act => {
+    lines.push(`## ${act.title}`, '');
+    sortedChapters
+      .filter(chapter => sceneById.get(chapter.id)?.actId === act.id)
+      .forEach(chapter => renderScene(chapter.id));
+  });
+
+  const looseChapters = sortedChapters.filter(chapter => !sceneById.get(chapter.id)?.actId);
+  const looseNumbers = byScene.get(null) || [];
+  if (looseChapters.length > 0 || looseNumbers.length > 0) {
+    lines.push(`## ${labels.unassigned}`, '');
+    looseChapters.forEach(chapter => renderScene(chapter.id));
+    looseNumbers.forEach(number => renderNumberMarkdown(lines, source, number, 3, null));
+  }
+
+  return finishMarkdown(lines);
+}
+
+/** Lyrics sheet as Markdown: every number in show order with meta and sections. */
+export function buildLyricsMarkdown(source: MusicalExportSource): string {
+  const { title, chapters, data, labels } = source;
+  const lines: string[] = [`# ${title}`, '', `*${labels.lyrics}*`, ''];
+  const chapterById = new Map(chapters.map(chapter => [chapter.id, chapter.title]));
+
+  sortedNumbers(data).forEach(number => {
+    const sceneTitle = number.sceneId ? chapterById.get(number.sceneId) || null : null;
+    renderNumberMarkdown(lines, source, number, 2, sceneTitle);
+  });
+
+  return finishMarkdown(lines);
+}
+
+/** Cue sheet as Markdown: per scene a table with time, category and description. */
+export function buildCueSheetMarkdown(source: MusicalExportSource): string {
+  const { title, chapters, data, labels } = source;
+  const lines: string[] = [`# ${title}`, '', `*${labels.cueSheet}*`, ''];
+  const sortedChapters = [...chapters].sort((a, b) => a.order - b.order);
+  const byScene = cuesByScene(data);
+
+  if ((data.cues || []).length === 0) {
+    lines.push(labels.noCues, '');
+    return finishMarkdown(lines);
+  }
+
+  const renderTable = (cues: MusicalCue[]) => {
+    lines.push(`| ${labels.time} | ${labels.category} | ${labels.description} |`);
+    lines.push('| --- | --- | --- |');
+    cues.forEach(cue => {
+      lines.push(
+        `| ${mdCell(cue.time || '—')} | ${mdCell(labels.categoryLabel(cue.category))} | ${mdCell(cue.description)} |`
+      );
+    });
+    lines.push('');
+  };
+
+  sortedChapters.forEach(chapter => {
+    const sceneCues = byScene.get(chapter.id) || [];
+    if (sceneCues.length === 0) return;
+    lines.push(`## ${chapter.title}`, '');
+    renderTable(sceneCues);
+  });
+
+  const looseCues = byScene.get(null) || [];
+  if (looseCues.length > 0) {
+    lines.push(`## ${labels.unassigned}`, '');
+    renderTable(looseCues);
+  }
+
+  return finishMarkdown(lines);
+}

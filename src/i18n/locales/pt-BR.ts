@@ -808,6 +808,7 @@ export const ptBR: TranslationDictionary = {
     audioRemove: 'Remover áudio',
     audioTooLarge: 'Arquivo de áudio muito grande (máx {max} MB).',
     audioLoadFailed: 'Não foi possível ler o arquivo de áudio.',
+    exportFormat: 'Formato de exportação',
   },
   castPresence: {
     title: 'Matriz de Presença',

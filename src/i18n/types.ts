@@ -808,6 +808,7 @@ export interface TranslationDictionary {
     audioRemove: string;
     audioTooLarge: string;
     audioLoadFailed: string;
+    exportFormat: string;
   };
   castPresence: {
     title: string;

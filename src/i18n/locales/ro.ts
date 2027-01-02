@@ -808,6 +808,7 @@ export const ro: TranslationDictionary = {
     audioRemove: 'Elimină audio',
     audioTooLarge: 'Fișierul audio este prea mare (max {max} MB).',
     audioLoadFailed: 'Fișierul audio nu a putut fi citit.',
+    exportFormat: 'Format de export',
   },
   castPresence: {
     title: 'Grilă de Prezență',

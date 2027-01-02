@@ -13,11 +13,15 @@ import {
   linkLyricSectionToChorus,
   setLyricSectionOverride,
   setSectionCast,
+  updateLyricSection,
 } from '../musicalModel';
 import {
   buildCueSheetDocx,
+  buildCueSheetMarkdown,
   buildLibrettoDocx,
+  buildLibrettoMarkdown,
   buildLyricsDocx,
+  buildLyricsMarkdown,
   htmlToPlainText,
   MusicalExportLabels,
   MusicalExportSource,
@@ -211,5 +215,75 @@ describe('musicalExport docx builders', () => {
     const xml = await documentXml(await buildCueSheetDocx(source));
     expect(xml).toContain('No cues yet.');
     expect(xml).not.toContain('Lights up');
+  });
+});
+
+describe('musicalExport markdown builders', () => {
+  it('builds a libretto markdown with acts, scenes, prose and numbers', () => {
+    const md = buildLibrettoMarkdown(makeSource());
+
+    expect(md).toContain('# Test Musical');
+    expect(md).toContain('*Libretto*');
+    expect(md).toContain('## Act One');
+    expect(md).toContain('## Act Two');
+    expect(md).toContain('### Scene One');
+    expect(md).toContain('Alice falls down the rabbit hole.');
+    expect(md).toContain('#### Opening Number');
+    expect(md).toContain('Cast: Alice');
+    expect(md).toContain('**Verse**');
+    expect(md).toContain('*Cast: Bob*');
+    expect(md).toContain('Verse line one');
+    expect(md).toContain('Sing the refrain');
+    expect(md).toContain('## Unassigned');
+    expect(md).toContain('Finale Tune');
+  });
+
+  it('builds a lyrics markdown without scene prose', () => {
+    const md = buildLyricsMarkdown(makeSource());
+
+    expect(md).toContain('# Test Musical');
+    expect(md).toContain('*Lyrics*');
+    expect(md).toContain('## Opening Number');
+    expect(md).toContain('Scene One');
+    expect(md).toContain('Verse line one');
+    expect(md).toContain('## Finale Tune');
+    expect(md).not.toContain('Alice falls down the rabbit hole.');
+  });
+
+  it('keeps lyric line breaks as markdown hard breaks', () => {
+    const source = makeSource();
+    const numberId = source.data.numbers[0].id;
+    const sectionId = source.data.numbers[0].lyrics[0].id;
+    source.data = updateLyricSection(source.data, numberId, sectionId, { text: 'Line one\nLine two' });
+
+    const md = buildLyricsMarkdown(source);
+    expect(md).toContain('Line one  \nLine two');
+  });
+
+  it('builds a cue sheet markdown table and escapes pipes in cells', () => {
+    const source = makeSource();
+    source.data = addCue(source.data, 'a', 'sound', 'Pipe | test', null);
+
+    const md = buildCueSheetMarkdown(source);
+
+    expect(md).toContain('# Test Musical');
+    expect(md).toContain('*Cue sheet*');
+    expect(md).toContain('## Scene One');
+    expect(md).toContain('| Time | Category | Description |');
+    expect(md).toContain('| --- | --- | --- |');
+    expect(md).toContain('| 0:05 | lighting | Lights up |');
+    expect(md).toContain('| — | sound | Thunder |');
+    expect(md).toContain('Pipe \\| test');
+    expect(md).toContain('## Unassigned');
+    expect(md).toContain('Scene change');
+  });
+
+  it('builds an empty cue sheet markdown with a no-cues note', () => {
+    const source = makeSource();
+    source.data = { ...source.data, cues: [] };
+
+    const md = buildCueSheetMarkdown(source);
+    expect(md).toContain('No cues yet.');
+    expect(md).not.toContain('| Time |');
   });
 });
